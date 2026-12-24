@@ -1,0 +1,621 @@
+import React, { useState } from 'react';
+import { AlertCircle, AlertTriangle, CheckCircle2, RotateCw, Trash2 } from 'lucide-react';
+import { BACKDROP_THEMES } from '@/app/themes';
+import { getPartDefinition } from '@/parts/registry';
+import { formatBreadboardHoleLabel, isBreadboardPartId } from '@/parts/definitions/breadboard';
+import { CATEGORY_META, WireEndpoint } from '@/parts/types';
+import { useCircuitStore, WIRE_COLORS } from '@/state/useCircuitStore';
+import { useSimulationStore } from '@/state/useSimulationStore';
+import { formatCurrent, formatPower, formatVoltage } from '@/engine/mnaSolver';
+import { GlassPanel, GlassPillButton } from '@/components/glass/GlassPrimitives';
+import { DotMatrixTelemetry } from '@/components/telemetry/DotMatrixWidgets';
+import { PinoutDiagramView } from './PinoutDiagramView';
+
+export const RightInspector: React.FC = () => {
+  const [tab, setTab] = useState<'inspector' | 'checker'>('inspector');
+
+  const parts = useCircuitStore((s) => s.parts);
+  const wires = useCircuitStore((s) => s.wires);
+  const selectedPartIds = useCircuitStore((s) => s.selectedPartIds);
+  const selectedWireId = useCircuitStore((s) => s.selectedWireId);
+  const selectedWireIds = useCircuitStore((s) => s.selectedWireIds);
+  const isRunning = useCircuitStore((s) => s.isRunning);
+  const backdrop = useCircuitStore((s) => s.backdrop);
+  const lastSavedAt = useCircuitStore((s) => s.lastSavedAt);
+
+  const snapshot = useSimulationStore((s) => s.snapshot);
+  const diagnostics = useSimulationStore((s) => s.diagnostics);
+  const serialOutput = useSimulationStore((s) => s.serialOutput);
+  const highlightedDiagnosticId = useSimulationStore((s) => s.highlightedDiagnosticId);
+  const setHighlightedDiagnostic = useSimulationStore((s) => s.setHighlightedDiagnostic);
+
+  const updatePartProps = useCircuitStore((s) => s.updatePartProps);
+  const rotateSelected = useCircuitStore((s) => s.rotateSelected);
+  const deleteSelected = useCircuitStore((s) => s.deleteSelected);
+  const setWireInstanceColor = useCircuitStore((s) => s.setWireInstanceColor);
+  const setWireLabel = useCircuitStore((s) => s.setWireLabel);
+  const selectPart = useCircuitStore((s) => s.selectPart);
+
+  const selectedPart =
+    selectedPartIds.length === 1 && selectedWireIds.length === 0
+      ? parts.find((p) => p.instanceId === selectedPartIds[0])
+      : undefined;
+  const selectedPartDef = selectedPart ? getPartDefinition(selectedPart.partId) : undefined;
+  const selectedWire =
+    selectedWireId && selectedPartIds.length === 0
+      ? wires.find((w) => w.id === selectedWireId)
+      : undefined;
+  const isMultiSelection =
+    selectedPartIds.length > 1 ||
+    selectedWireIds.length > 1 ||
+    (selectedPartIds.length > 0 && selectedWireIds.length > 0);
+
+  const formatEndpoint = (ep: WireEndpoint): string => {
+    const p = parts.find((item) => item.instanceId === ep.partInstanceId);
+    if (!p) return ep.pinId;
+    if (isBreadboardPartId(p.partId)) {
+      return formatBreadboardHoleLabel(p, ep.pinId, true);
+    }
+    const d = getPartDefinition(p.partId);
+    const pin = d?.pins.find((candidate) => candidate.id === ep.pinId);
+    return `${d?.name ?? p.partId} · ${pin?.shortLabel ?? pin?.id ?? ep.pinId}`;
+  };
+
+  const selectedRuntime = selectedPart ? snapshot?.partStates[selectedPart.instanceId] : undefined;
+  const selectedWireMetrics = selectedWire ? snapshot?.wireMetrics[selectedWire.id] : undefined;
+
+  const errorCount = diagnostics.filter((d) => d.severity === 'error').length;
+  const warningCount = diagnostics.filter((d) => d.severity === 'warning').length;
+
+  return (
+    <GlassPanel
+      ariaLabel="Inspector and Smart Checker"
+      className="flex h-full w-[224px] shrink-0 flex-col overflow-hidden p-3.5 lg:w-[292px] lg:p-4"
+    >
+      {/* Tab Header */}
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex rounded-full border border-white/30 bg-white/15 p-0.5">
+          <button
+            type="button"
+            onClick={() => setTab('inspector')}
+            className={`glass-focus rounded-full px-3 py-1 text-xs font-medium transition ${
+              tab === 'inspector'
+                ? 'glass-accent-btn'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            Inspector
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('checker')}
+            className={`glass-focus flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
+              tab === 'checker'
+                ? 'glass-accent-btn'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <span>Checker</span>
+            {diagnostics.length > 0 && (
+              <span
+                className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] font-bold ${
+                  errorCount > 0
+                    ? 'bg-rose-500 text-white'
+                    : 'bg-amber-500 text-slate-950'
+                }`}
+              >
+                {diagnostics.length}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {lastSavedAt && (
+          <span className="hidden font-mono text-[10px] text-[var(--text-muted)] xl:inline">
+            Autosaved
+          </span>
+        )}
+      </div>
+
+      {/* Checker Tab */}
+      {tab === 'checker' && (
+        <div className="glass-scroll flex-1 space-y-2.5 overflow-y-auto pr-1">
+          {diagnostics.length === 0 ? (
+            <div className="rounded-2xl border border-teal-500/35 bg-teal-500/15 p-4 text-center">
+              <CheckCircle2 className="mx-auto h-7 w-7 text-teal-600 dark:text-teal-300" />
+              <p className="mt-2 text-xs font-semibold text-[var(--text-primary)]">
+                {parts.length === 0
+                  ? 'Add parts to get started'
+                  : 'Everything looks healthy!'}
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                No short circuits, floating pins, or component overloads detected.
+              </p>
+            </div>
+          ) : (
+            diagnostics.map((diag) => {
+              const isHighlighted = highlightedDiagnosticId === diag.id;
+              const isError = diag.severity === 'error';
+              return (
+                <div
+                  key={diag.id}
+                  onMouseEnter={() => setHighlightedDiagnostic(diag.id)}
+                  onMouseLeave={() => setHighlightedDiagnostic(null)}
+                  onClick={() => {
+                    setHighlightedDiagnostic(diag.id);
+                    if (diag.partInstanceIds[0]) {
+                      selectPart(diag.partInstanceIds[0]);
+                    }
+                  }}
+                  className={`cursor-pointer rounded-2xl border p-3 transition ${
+                    isError
+                      ? 'border-rose-500/45 bg-rose-500/15 hover:bg-rose-500/20'
+                      : 'border-amber-500/45 bg-amber-500/15 hover:bg-amber-500/20'
+                  } ${isHighlighted ? 'ring-2 ring-orange-400' : ''}`}
+                >
+                  <div className="flex items-start gap-2">
+                    {isError ? (
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-300" />
+                    ) : (
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-[var(--text-primary)]">
+                        {diag.title}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                        {diag.message}
+                      </p>
+                      <div className="mt-2 rounded-xl bg-white/30 px-2.5 py-1.5 text-[11px] text-[var(--text-primary)] dark:bg-black/25">
+                        <span className="font-semibold">How to fix: </span>
+                        {diag.fixHint}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* Inspector Tab */}
+      {tab === 'inspector' && (
+        <div className="glass-scroll flex-1 space-y-4 overflow-y-auto pr-1">
+          {selectedPart && selectedPartDef && (
+            <div className="space-y-4">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                    {selectedPartDef.name}
+                  </h3>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                      CATEGORY_META[selectedPartDef.category].badgeClass
+                    }`}
+                  >
+                    {CATEGORY_META[selectedPartDef.category].label}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                  {selectedPartDef.description}
+                </p>
+              </div>
+
+              {/* Live Part Telemetry when running */}
+              {isRunning && selectedRuntime && (
+                <div className="rounded-2xl border border-orange-400/35 bg-orange-500/10 p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-orange-800 dark:text-orange-200">
+                    Live Telemetry
+                  </p>
+                  <p className="mt-1 font-mono text-xs font-semibold text-[var(--text-primary)]">
+                    {selectedPartDef.getLiveReading?.(selectedRuntime, selectedPart.props)?.label ??
+                      `Power ${formatPower(selectedRuntime.powerWatts)}`}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                    Dissipation: {formatPower(selectedRuntime.powerWatts)}
+                  </p>
+                </div>
+              )}
+
+              {/* Generic Property Schema Editor */}
+              {selectedPartDef.propertySchema.length > 0 && (
+                <div className="space-y-3 rounded-2xl border border-white/25 bg-white/10 p-3">
+                  {selectedPartDef.propertySchema.map((field) => {
+                    const val = selectedPart.props[field.key] ?? selectedPartDef.defaultProps[field.key];
+                    return (
+                      <label key={field.key} className="block space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-[var(--text-primary)]">
+                            {field.label}
+                          </span>
+                          {field.unit && (
+                            <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                              {field.unit}
+                            </span>
+                          )}
+                        </div>
+
+                        {field.type === 'number' && (
+                          <div className="space-y-1.5">
+                            <input
+                              type="number"
+                              value={Number(val ?? 0)}
+                              min={field.min}
+                              max={field.max}
+                              step={field.step ?? 1}
+                              onChange={(e) =>
+                                updatePartProps(selectedPart.instanceId, {
+                                  [field.key]: Number(e.target.value),
+                                })
+                              }
+                              className="glass-focus w-full rounded-xl border border-white/35 bg-white/20 px-3 py-1.5 font-mono text-xs text-[var(--text-primary)]"
+                            />
+                            {field.key === 'position' && (
+                              <input
+                                type="range"
+                                min={field.min ?? 0}
+                                max={field.max ?? 100}
+                                step={field.step ?? 1}
+                                value={Number(val ?? 50)}
+                                onChange={(e) =>
+                                  updatePartProps(
+                                    selectedPart.instanceId,
+                                    { [field.key]: Number(e.target.value) },
+                                    false
+                                  )
+                                }
+                                className="w-full accent-orange-500"
+                              />
+                            )}
+                            {field.key === 'resistance' && (
+                              <div className="flex flex-wrap gap-1 pt-0.5" aria-label="Standard E12 resistor value picker">
+                                {[
+                                  { label: '100Ω', v: 100 },
+                                  { label: '220Ω', v: 220 },
+                                  { label: '330Ω', v: 330 },
+                                  { label: '470Ω', v: 470 },
+                                  { label: '1kΩ', v: 1000 },
+                                  { label: '4.7kΩ', v: 4700 },
+                                  { label: '10kΩ', v: 10000 },
+                                  { label: '100kΩ', v: 100000 },
+                                ].map((preset) => (
+                                  <button
+                                    key={preset.v}
+                                    type="button"
+                                    onClick={() =>
+                                      updatePartProps(selectedPart.instanceId, { resistance: preset.v })
+                                    }
+                                    className={`rounded-full px-2 py-0.5 font-mono text-[10px] transition ${
+                                      Number(val) === preset.v
+                                        ? 'glass-accent-btn font-semibold'
+                                        : 'border border-white/25 bg-white/15 text-[var(--text-secondary)] hover:bg-white/25'
+                                    }`}
+                                  >
+                                    {preset.label}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {field.type === 'boolean' && (
+                          <div className="flex items-center justify-between rounded-xl border border-white/25 bg-white/15 px-3 py-1.5">
+                            <span className="font-mono text-xs text-[var(--text-secondary)]">
+                              {val ? 'HIGH / ON' : 'LOW / OFF'}
+                            </span>
+                            <input
+                              type="checkbox"
+                              checked={Boolean(val)}
+                              onChange={(e) =>
+                                updatePartProps(selectedPart.instanceId, {
+                                  [field.key]: e.target.checked,
+                                })
+                              }
+                              className="h-4 w-4 accent-orange-500"
+                            />
+                          </div>
+                        )}
+
+                        {field.type === 'select' && (
+                          <select
+                            value={String(val ?? '')}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              const num = Number(raw);
+                              const parsed =
+                                field.options?.some((o) => typeof o.value === 'number') &&
+                                !Number.isNaN(num)
+                                  ? num
+                                  : raw;
+                              updatePartProps(selectedPart.instanceId, {
+                                [field.key]: parsed,
+                              });
+                            }}
+                            className="glass-focus w-full rounded-xl border border-white/35 bg-white/20 px-3 py-1.5 text-xs text-[var(--text-primary)]"
+                          >
+                            {field.options?.map((opt) => (
+                              <option key={opt.value} value={opt.value} className="text-slate-900">
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Datasheet Pinout Diagram */}
+              <PinoutDiagramView
+                definition={selectedPartDef}
+                instance={selectedPart}
+                isDarkTheme={BACKDROP_THEMES[backdrop].isDark}
+                isRunning={isRunning}
+                runtime={selectedRuntime}
+              />
+
+              {/* Pins & Live Pin Voltages/Currents */}
+              {isBreadboardPartId(selectedPartDef.id) ? (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Internal Bus Rails ({selectedPartDef.pins.length} tie points)
+                  </p>
+                  <div className="space-y-1 text-xs">
+                    {[
+                      { label: 'Top + Rail', id: 'tp1' },
+                      { label: 'Top - Rail', id: 'tn1' },
+                      { label: 'Bottom + Rail', id: 'bp1' },
+                      { label: 'Bottom - Rail', id: 'bn1' },
+                    ].map((rail) => (
+                      <div
+                        key={rail.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-white/20 bg-white/10 px-2.5 py-1.5"
+                      >
+                        <span className="font-medium text-[var(--text-primary)]">{rail.label}</span>
+                        <span className="font-mono text-[10px] text-teal-800 dark:text-teal-200">
+                          {isRunning ? formatVoltage(selectedRuntime?.pinVoltages[rail.id] ?? 0) : 'Horizontal Bus'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Pins ({selectedPartDef.pins.length})
+                  </p>
+                  <div className="space-y-1">
+                    {selectedPartDef.pins.map((pin) => {
+                      const v = selectedRuntime?.pinVoltages[pin.id] ?? 0;
+                      const i = selectedRuntime?.pinCurrents[pin.id] ?? 0;
+                      return (
+                        <div
+                          key={pin.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs"
+                        >
+                          <span className="truncate font-medium text-[var(--text-primary)]">
+                            {pin.name}
+                          </span>
+                          {isRunning ? (
+                            <span className="shrink-0 font-mono text-[10px] text-teal-800 dark:text-teal-200">
+                              {formatVoltage(v)} • {formatCurrent(i)}
+                            </span>
+                          ) : (
+                            <span className="shrink-0 font-mono text-[10px] uppercase text-[var(--text-secondary)]">
+                              {pin.electricalType}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex gap-2 pt-1">
+                <GlassPillButton onClick={rotateSelected} className="flex-1 justify-center">
+                  <RotateCw className="h-3.5 w-3.5" />
+                  Rotate ({selectedPart.rotation}°)
+                </GlassPillButton>
+                <GlassPillButton
+                  onClick={deleteSelected}
+                  className="justify-center text-rose-700 dark:text-rose-300"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </GlassPillButton>
+              </div>
+            </div>
+          )}
+
+          {selectedWire && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                  Wire Connection
+                </h3>
+                <p className="mt-1 font-mono text-xs text-[var(--text-secondary)]">
+                  {formatEndpoint(selectedWire.from)} → {formatEndpoint(selectedWire.to)}
+                </p>
+              </div>
+
+              {isRunning && selectedWireMetrics && (
+                <div className="grid grid-cols-2 gap-2 rounded-2xl border border-teal-500/35 bg-teal-500/10 p-3 font-mono text-xs">
+                  <div>
+                    <div className="text-[10px] text-[var(--text-muted)]">VOLTAGE</div>
+                    <div className="font-semibold text-[var(--text-primary)]">
+                      {formatVoltage(selectedWireMetrics.voltage)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-[var(--text-muted)]">CURRENT</div>
+                    <div className="font-semibold text-[var(--text-primary)]">
+                      {formatCurrent(selectedWireMetrics.current)}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <label className="block space-y-1.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Wire / Net Label
+                  </span>
+                  <input
+                    type="text"
+                    placeholder="e.g. VCC, GND, SDA, D13..."
+                    value={selectedWire.label ?? ''}
+                    onChange={(e) => setWireLabel(selectedWire.id, e.target.value)}
+                    className="glass-focus w-full rounded-xl border border-white/35 bg-white/20 px-3 py-1.5 font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                  />
+                </label>
+                <div className="flex flex-wrap gap-1">
+                  {['VCC', 'GND', 'SDA', 'SCL', 'PWM', 'TX'].map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setWireLabel(selectedWire.id, tag)}
+                      className={`rounded-full border px-2 py-0.5 font-mono text-[10px] transition ${
+                        selectedWire.label === tag
+                          ? 'glass-accent-btn font-semibold'
+                          : 'border-white/25 bg-white/10 text-[var(--text-secondary)] hover:bg-white/20'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  ))}
+                  {selectedWire.label && (
+                    <button
+                      type="button"
+                      onClick={() => setWireLabel(selectedWire.id, '')}
+                      className="rounded-full border border-white/25 bg-white/10 px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)] hover:bg-white/20"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Wire Color
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {WIRE_COLORS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-label={c.label}
+                      title={c.label}
+                      onClick={() => setWireInstanceColor(selectedWire.id, c.hex)}
+                      className={`h-7 w-7 rounded-full border-2 transition ${
+                        selectedWire.color === c.hex
+                          ? 'scale-110 border-white shadow-md'
+                          : 'border-white/40 opacity-85 hover:opacity-100'
+                      }`}
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <GlassPillButton
+                onClick={deleteSelected}
+                className="w-full justify-center text-rose-700 dark:text-rose-300"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Remove Wire
+              </GlassPillButton>
+            </div>
+          )}
+
+          {isMultiSelection && (
+            <div className="space-y-3 rounded-2xl border border-orange-400/35 bg-orange-500/10 p-3.5">
+              <div>
+                <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                  Multiple Items Selected
+                </h3>
+                <p className="mt-1 font-mono text-xs text-[var(--text-secondary)]">
+                  {selectedPartIds.length} part{selectedPartIds.length === 1 ? '' : 's'} •{' '}
+                  {selectedWireIds.length} wire{selectedWireIds.length === 1 ? '' : 's'}
+                </p>
+              </div>
+              <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                Drag any selected part to move the group together. Press <kbd className="font-mono">Del</kbd> to remove, <kbd className="font-mono">Esc</kbd> to deselect, or <kbd className="font-mono">Ctrl+Z</kbd> to undo.
+              </p>
+              <div className="flex gap-2">
+                <GlassPillButton
+                  onClick={rotateSelected}
+                  disabled={selectedPartIds.length === 0}
+                  className="flex-1 justify-center"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  Rotate
+                </GlassPillButton>
+                <GlassPillButton
+                  onClick={deleteSelected}
+                  className="justify-center text-rose-700 dark:text-rose-300"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete All
+                </GlassPillButton>
+              </div>
+            </div>
+          )}
+
+          {!selectedPart && !selectedWire && !isMultiSelection && (
+            <div className="space-y-3">
+              <DotMatrixTelemetry
+                parts={parts}
+                snapshot={snapshot}
+                isRunning={isRunning}
+                serialOutput={serialOutput}
+              />
+
+              <div className="rounded-2xl border border-white/25 bg-white/10 p-3.5">
+                <p className="text-xs font-medium text-[var(--text-primary)]">Circuit Overview</p>
+                <div className="mt-2 grid grid-cols-2 gap-2 font-mono text-xs">
+                  <div className="rounded-xl bg-white/15 p-2">
+                    <div className="text-[10px] text-[var(--text-muted)]">PARTS</div>
+                    <div className="text-base font-semibold">{parts.length}</div>
+                  </div>
+                  <div className="rounded-xl bg-white/15 p-2">
+                    <div className="text-[10px] text-[var(--text-muted)]">WIRES</div>
+                    <div className="text-base font-semibold">{wires.length}</div>
+                  </div>
+                </div>
+              </div>
+
+              {diagnostics.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setTab('checker')}
+                  className={`w-full rounded-2xl border p-3 text-left text-xs transition ${
+                    errorCount > 0
+                      ? 'border-rose-500/45 bg-rose-500/15'
+                      : 'border-amber-500/45 bg-amber-500/15'
+                  }`}
+                >
+                  <div className="font-semibold text-[var(--text-primary)]">
+                    {errorCount > 0
+                      ? `${errorCount} issue${errorCount > 1 ? 's' : ''} found`
+                      : `${warningCount} warning${warningCount > 1 ? 's' : ''}`}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                    Click to inspect Smart Checker details →
+                  </div>
+                </button>
+              )}
+
+              <div className="rounded-2xl border border-dashed border-white/25 p-3.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                Select a component or wire to inspect properties, or click interactive switches and buttons right on the canvas.
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </GlassPanel>
+  );
+};

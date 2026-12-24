@@ -1,0 +1,139 @@
+import { PartDefinition } from '../types';
+import { formatVoltage } from '@/engine/mnaSolver';
+import { formatResistanceLabel } from './resistor';
+
+export interface PotentiometerProps extends Record<string, unknown> {
+  totalResistance: number;
+  position: number; // 0..100 %
+}
+
+export const potentiometerPart: PartDefinition<PotentiometerProps> = {
+  id: 'potentiometer',
+  name: 'Potentiometer',
+  category: 'input',
+  description: 'WH148 rotary 3-terminal variable resistor for voltage dividers, dimmers, or Arduino analog inputs.',
+  pinoutNote: 'WH148 / PTV09 shaft-facing pinout left-to-right: 1 = CCW End, 2 = Wiper (Center), 3 = CW End.',
+  tags: ['potentiometer', 'pot', 'variable', 'knob', 'divider', 'input'],
+  width: 80,
+  height: 80,
+  defaultProps: {
+    totalResistance: 10_000,
+    position: 50,
+  },
+  propertySchema: [
+    {
+      key: 'totalResistance',
+      label: 'Total Resistance',
+      type: 'number',
+      unit: 'Ω',
+      min: 100,
+      max: 1_000_000,
+      step: 500,
+    },
+    {
+      key: 'position',
+      label: 'Knob Position',
+      type: 'number',
+      unit: '%',
+      min: 0,
+      max: 100,
+      step: 5,
+    },
+  ],
+  pins: [
+    {
+      id: 'left',
+      name: 'Terminal 1',
+      shortLabel: '1',
+      x: 20,
+      y: 80,
+      side: 'bottom',
+      electricalType: 'passive',
+    },
+    {
+      id: 'wiper',
+      name: 'Wiper (Output)',
+      shortLabel: 'W',
+      x: 40,
+      y: 80,
+      side: 'bottom',
+      electricalType: 'analog',
+    },
+    {
+      id: 'right',
+      name: 'Terminal 2',
+      shortLabel: '2',
+      x: 60,
+      y: 80,
+      side: 'bottom',
+      electricalType: 'passive',
+    },
+  ],
+  bomSpec: (props) => ({
+    partName: `Rotary Potentiometer (${formatResistanceLabel(Number(props.totalResistance ?? 10000))})`,
+    partNumber: 'WH148-B10K',
+    valueLabel: formatResistanceLabel(Number(props.totalResistance ?? 10000)),
+    category: 'Input',
+    approxCostUsd: 0.6,
+  }),
+  onCanvasInteract: (instance, action) => {
+    if (action.type === 'toggle') {
+      const next = (Number(instance.props.position ?? 50) + 25) % 125;
+      return { position: next > 100 ? 0 : next };
+    }
+    if (action.type === 'set' && typeof action.value === 'number') {
+      return { position: Math.max(0, Math.min(100, action.value)) };
+    }
+    return undefined;
+  },
+  getElectricalElements: ({ instance, pinNetMap }) => {
+    const total = Math.max(10, Number(instance.props.totalResistance ?? 10000));
+    const ratio = Math.max(0.005, Math.min(0.995, Number(instance.props.position ?? 50) / 100));
+    const rLeft = total * ratio;
+    const rRight = total * (1 - ratio);
+    return [
+      {
+        kind: 'resistor',
+        id: `pot_l_${instance.instanceId}`,
+        nodeA: pinNetMap.left,
+        nodeB: pinNetMap.wiper,
+        resistance: rLeft,
+        pinAId: 'left',
+        pinBId: 'wiper',
+      },
+      {
+        kind: 'resistor',
+        id: `pot_r_${instance.instanceId}`,
+        nodeA: pinNetMap.wiper,
+        nodeB: pinNetMap.right,
+        resistance: rRight,
+        pinAId: 'wiper',
+        pinBId: 'right',
+      },
+    ];
+  },
+  getLiveReading: (runtime, props) => ({
+    label: `${props.position}% • Wiper ${formatVoltage(runtime.pinVoltages.wiper ?? 0)}`,
+    status: 'normal',
+  }),
+  renderSvg: ({ instance }) => {
+    const pos = Number(instance.props.position ?? 50);
+    const angle = -135 + (pos / 100) * 270;
+    return (
+      <g className="cursor-pointer">
+        <line x1="20" y1="58" x2="20" y2="80" stroke="#cbd5e1" strokeWidth="2.8" strokeLinecap="round" />
+        <line x1="40" y1="58" x2="40" y2="80" stroke="#ff7a3d" strokeWidth="2.8" strokeLinecap="round" />
+        <line x1="60" y1="58" x2="60" y2="80" stroke="#cbd5e1" strokeWidth="2.8" strokeLinecap="round" />
+        <rect x="12" y="10" width="56" height="52" rx="14" fill="#1e3a8a" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" />
+        <circle cx="40" cy="36" r="18" fill="#cbd5e1" stroke="#f8fafc" strokeWidth="1.2" />
+        <g transform={`translate(40, 36) rotate(${angle})`}>
+          <circle r="13" fill="#334155" />
+          <line x1="0" y1="-2" x2="0" y2="-12" stroke="#ff7a3d" strokeWidth="3" strokeLinecap="round" />
+        </g>
+        <text x="40" y="72" textAnchor="middle" fill="#64748b" fontSize="7.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+          {pos}%
+        </text>
+      </g>
+    );
+  },
+};

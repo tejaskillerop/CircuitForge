@@ -1,0 +1,582 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
+import {
+  AlertCircle,
+  Award,
+  Crosshair,
+  ExternalLink,
+  KeyRound,
+  Lightbulb,
+  Send,
+  Settings,
+  Sparkles,
+  Wrench,
+  X,
+} from 'lucide-react';
+import {
+  analyzeMentorContext,
+  buildAutoTeachReply,
+  ChatTurn,
+  clearMentorApiKey,
+  createMentorProvider,
+  loadMentorSettings,
+  MentorAISettings,
+  MentorProviderKind,
+  MentorReply,
+  PROVIDER_PRESETS,
+  saveMentorSettings,
+} from '@/mentor/aiProvider';
+import { subscribeMentorSnapshot } from '@/mentor/mentorHook';
+import { useCircuitStore } from '@/state/useCircuitStore';
+import { useSimulationStore } from '@/state/useSimulationStore';
+import { useBadgeStore } from '@/state/useBadgeStore';
+import { GlassCircleButton, GlassPanel, GlassPillButton } from '@/components/glass/GlassPrimitives';
+
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'mentor';
+  text: string;
+  streaming?: boolean;
+  reply?: MentorReply;
+}
+
+const SparkyAvatar: React.FC<{ thinking?: boolean }> = ({ thinking }) => {
+  const reducedMotion = useReducedMotion();
+  return (
+    <motion.div
+      animate={
+        reducedMotion
+          ? undefined
+          : thinking
+          ? { scale: [1, 1.1, 1], rotate: [0, 6, -6, 0] }
+          : { scale: [1, 1.04, 1] }
+      }
+      transition={{ duration: thinking ? 1.1 : 3.2, repeat: Infinity, ease: 'easeInOut' }}
+      className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/60 text-white shadow-md"
+      style={{
+        background: 'var(--accent-gradient)',
+        boxShadow: '0 0 20px rgba(255, 114, 56, 0.55)',
+      }}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
+        <rect
+          x="4"
+          y="6"
+          width="16"
+          height="12"
+          rx="6"
+          fill="rgba(255,255,255,0.22)"
+          stroke="#fff"
+          strokeWidth="1.5"
+        />
+        <circle cx="9.5" cy="12" r="1.5" fill="#fff" />
+        <circle cx="14.5" cy="12" r="1.5" fill="#fff" />
+        <path d="M12 3v3" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+    </motion.div>
+  );
+};
+
+function renderFormattedText(text: string): React.ReactNode {
+  return text.split('\n').map((line, i) => {
+    const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+    return (
+      <p key={i} className={i > 0 ? 'mt-1.5' : ''}>
+        {parts.map((seg, j) => {
+          if (seg.startsWith('**') && seg.endsWith('**')) {
+            return (
+              <strong key={j} className="font-semibold text-[var(--text-primary)]">
+                {seg.slice(2, -2)}
+              </strong>
+            );
+          }
+          if (seg.startsWith('`') && seg.endsWith('`')) {
+            return (
+              <code
+                key={j}
+                className="rounded bg-black/10 px-1 py-0.5 font-mono text-[11px] dark:bg-white/15"
+              >
+                {seg.slice(1, -1)}
+              </code>
+            );
+          }
+          return <span key={j}>{seg}</span>;
+        })}
+      </p>
+    );
+  });
+}
+
+export const MentorChatDrawer: React.FC = () => {
+  const isOpen = useSimulationStore((s) => s.isMentorOpen);
+  const setOpen = useSimulationStore((s) => s.setMentorOpen);
+  const setMentorHighlight = useSimulationStore((s) => s.setMentorHighlight);
+  const diagnostics = useSimulationStore((s) => s.diagnostics);
+  const parts = useCircuitStore((s) => s.parts);
+  const setProfileOpen = useBadgeStore((s) => s.setProfileOpen);
+  const level = useBadgeStore((s) => s.level);
+
+  const [settings, setSettings] = useState<MentorAISettings>(() => loadMentorSettings());
+  const [showSettings, setShowSettings] = useState(false);
+  const [input, setInput] = useState('');
+  const [isThinking, setIsThinking] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: 'welcome',
+      role: 'mentor',
+      text: "Hi! I'm **Sparky**, your electronics mentor. I read your live parts, pin voltages, currents, sketch, and Serial output directly. Ask me when a part will burn out, how to fix a warning, or for fresh real-world project ideas!",
+    },
+  ]);
+
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const prevPartIdsRef = useRef<string[]>(parts.map((p) => p.instanceId));
+  const suggestedIdeasRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages, isOpen]);
+
+  // Teaching Mode: briefly explain when a single new part is added to the canvas
+  useEffect(() => {
+    const unsub = subscribeMentorSnapshot((snapshot) => {
+      const currentIds = snapshot.parts.map((p) => p.instanceId);
+      const prevIds = prevPartIdsRef.current;
+      const added = snapshot.parts.filter((p) => !prevIds.includes(p.instanceId));
+      prevPartIdsRef.current = currentIds;
+
+      if (added.length === 1 && currentIds.length === prevIds.length + 1) {
+        const part = added[0];
+        const autoReply = buildAutoTeachReply(part.partId, part.instanceId);
+        if (autoReply) {
+          setMessages((prev) => [
+            ...prev.slice(-24),
+            {
+              id: `teach_${part.instanceId}_${Date.now()}`,
+              role: 'mentor',
+              text: autoReply.text,
+              reply: autoReply,
+            },
+          ]);
+        }
+      }
+    });
+    return unsub;
+  }, []);
+
+  const updateSettings = (patch: Partial<MentorAISettings>) => {
+    const next = { ...settings, ...patch };
+    setSettings(next);
+    saveMentorSettings(next);
+  };
+
+  const handleProviderChange = (provider: MentorProviderKind) => {
+    const preset = PROVIDER_PRESETS[provider];
+    updateSettings({
+      provider,
+      baseUrl: preset.defaultBaseUrl,
+      model: preset.defaultModel,
+    });
+  };
+
+  const askSparky = async (question: string) => {
+    const trimmed = question.trim();
+    if (!trimmed || isThinking) return;
+
+    const history: ChatTurn[] = messages
+      .filter((m) => m.id !== 'welcome' && !m.reply?.errorCode)
+      .slice(-12)
+      .map((m) => ({
+        role: m.role === 'user' ? 'user' : 'assistant',
+        text: m.text,
+      }));
+
+    const userMsg: ChatMessage = {
+      id: `u_${Date.now()}`,
+      role: 'user',
+      text: trimmed,
+    };
+    const streamMsgId = `m_${Date.now() + 1}`;
+    const placeholderMsg: ChatMessage = {
+      id: streamMsgId,
+      role: 'mentor',
+      text: '',
+      streaming: true,
+    };
+
+    setMessages((prev) => [...prev.slice(-24), userMsg, placeholderMsg]);
+    setInput('');
+    setIsThinking(true);
+
+    try {
+      const analysis = analyzeMentorContext();
+      const provider = createMentorProvider(settings);
+      const reply = await provider.generateReply({
+        userMessage: trimmed,
+        history,
+        analysis,
+        alreadySuggestedIdeas: suggestedIdeasRef.current,
+        onChunk: (partial) => {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === streamMsgId ? { ...m, text: partial } : m))
+          );
+        },
+      });
+
+      if (reply.highlight) {
+        setMentorHighlight(reply.highlight);
+      }
+
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === streamMsgId
+            ? { ...m, text: reply.text, streaming: false, reply }
+            : m
+        )
+      );
+    } finally {
+      setIsThinking(false);
+    }
+  };
+
+  if (!isOpen) return null;
+
+  const hasKey = Boolean(settings.apiKey.trim());
+  const isAiActive = settings.provider !== 'offline' && hasKey;
+  const modeBadge = isAiActive
+    ? settings.provider === 'gemini'
+      ? `Gemini • ${settings.model}`
+      : settings.provider === 'groq'
+      ? `Groq • ${settings.model}`
+      : settings.provider === 'openrouter'
+      ? `OpenRouter • ${settings.model}`
+      : `LLM • ${settings.model}`
+    : 'Basic Checks (Offline)';
+
+  const activePreset = PROVIDER_PRESETS[settings.provider];
+
+  return (
+    <div className="pointer-events-none fixed inset-x-3 bottom-20 z-40 flex justify-end sm:inset-x-auto sm:right-5">
+      <GlassPanel
+        ariaLabel="Sparky AI Mentor"
+        className="pointer-events-auto flex h-[480px] max-h-[72vh] w-full flex-col overflow-hidden p-4 sm:w-[420px] md:w-[440px]"
+      >
+        {/* Header */}
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <SparkyAvatar thinking={isThinking} />
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-semibold text-[var(--text-primary)]">Sparky</h3>
+                <span
+                  className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                    isAiActive
+                      ? 'border-teal-500/40 bg-teal-500/20 text-teal-950 dark:text-teal-200'
+                      : 'border-orange-400/40 bg-orange-500/20 text-orange-950 dark:text-orange-200'
+                  }`}
+                >
+                  {modeBadge}
+                </span>
+              </div>
+              <p className="text-[10px] text-[var(--text-secondary)]">
+                {parts.length} parts • {diagnostics.length} checker notice
+                {diagnostics.length === 1 ? '' : 's'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <GlassPillButton
+              onClick={() => setProfileOpen(true)}
+              title="Open Student Badges & Profile"
+              className="px-2.5 py-1 text-[11px]"
+            >
+              <Award className="h-3.5 w-3.5 text-orange-500" />
+              <span>{level}</span>
+            </GlassPillButton>
+
+            <GlassCircleButton
+              label="Mentor AI settings"
+              active={showSettings}
+              onClick={() => setShowSettings((v) => !v)}
+            >
+              <Settings className="h-4 w-4" />
+            </GlassCircleButton>
+
+            <GlassCircleButton
+              label="Close Sparky Mentor"
+              onClick={() => {
+                setOpen(false);
+                setMentorHighlight(null);
+              }}
+            >
+              <X className="h-4 w-4" />
+            </GlassCircleButton>
+          </div>
+        </div>
+
+        {/* Invitation Banner when using offline Basic Checks */}
+        {!isAiActive && !showSettings && (
+          <button
+            type="button"
+            onClick={() => setShowSettings(true)}
+            className="mb-2 flex items-center justify-between gap-2 rounded-2xl border border-orange-400/35 bg-orange-500/10 px-3 py-1.5 text-left text-[11px] text-[var(--text-primary)] transition hover:bg-orange-500/20"
+          >
+            <span className="flex items-center gap-1.5">
+              <KeyRound className="h-3.5 w-3.5 shrink-0 text-orange-500" />
+              <span>Basic checks active — add a free Gemini/Groq key for full AI chat</span>
+            </span>
+            <span className="shrink-0 font-semibold text-orange-700 dark:text-orange-300">
+              Setup →
+            </span>
+          </button>
+        )}
+
+        {/* BYOK Settings Panel */}
+        {showSettings && (
+          <div className="glass-scroll mb-2.5 max-h-[260px] space-y-2 overflow-y-auto rounded-2xl border border-white/35 bg-white/45 p-3 text-xs dark:bg-slate-900/80">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-[var(--text-primary)]">
+                Bring Your Own AI Key (Local Only)
+              </span>
+              {hasKey && (
+                <button
+                  type="button"
+                  onClick={() => setSettings(clearMentorApiKey())}
+                  className="text-[10px] font-medium text-rose-700 underline dark:text-rose-300"
+                >
+                  Clear Key
+                </button>
+              )}
+            </div>
+
+            <select
+              aria-label="Mentor AI provider"
+              value={settings.provider}
+              onChange={(e) => handleProviderChange(e.target.value as MentorProviderKind)}
+              className="glass-focus w-full rounded-xl border border-white/40 bg-white/65 px-2.5 py-1.5 text-xs text-slate-900 dark:bg-slate-800 dark:text-white"
+            >
+              <option value="gemini">{PROVIDER_PRESETS.gemini.label}</option>
+              <option value="groq">{PROVIDER_PRESETS.groq.label}</option>
+              <option value="openrouter">{PROVIDER_PRESETS.openrouter.label}</option>
+              <option value="openai">{PROVIDER_PRESETS.openai.label}</option>
+              <option value="offline">{PROVIDER_PRESETS.offline.label}</option>
+            </select>
+
+            {settings.provider !== 'offline' && (
+              <div className="space-y-1.5">
+                <input
+                  type="password"
+                  value={settings.apiKey}
+                  onChange={(e) => updateSettings({ apiKey: e.target.value })}
+                  placeholder="Paste your API key (saved only in browser localStorage)"
+                  aria-label="API key"
+                  className="glass-focus w-full rounded-xl border border-white/40 bg-white/65 px-2.5 py-1.5 font-mono text-[11px] text-slate-900 dark:bg-slate-800 dark:text-white"
+                />
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    type="text"
+                    value={settings.model}
+                    onChange={(e) => updateSettings({ model: e.target.value })}
+                    placeholder="Model ID"
+                    aria-label="Model ID"
+                    className="glass-focus rounded-xl border border-white/40 bg-white/65 px-2.5 py-1 font-mono text-[11px] text-slate-900 dark:bg-slate-800 dark:text-white"
+                  />
+                  <input
+                    type="text"
+                    value={settings.baseUrl}
+                    onChange={(e) => updateSettings({ baseUrl: e.target.value })}
+                    placeholder="API Base URL"
+                    aria-label="API Base URL"
+                    className="glass-focus rounded-xl border border-white/40 bg-white/65 px-2.5 py-1 font-mono text-[11px] text-slate-900 dark:bg-slate-800 dark:text-white"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Friendly Free Key Guide */}
+            <div className="rounded-xl border border-white/30 bg-white/30 p-2 text-[11px] leading-snug text-[var(--text-secondary)] dark:bg-black/25">
+              <p className="font-semibold text-[var(--text-primary)]">
+                How to get a free key:
+              </p>
+              <p className="mt-0.5">{activePreset.freeKeyNote}</p>
+              {activePreset.freeKeyGuideUrl && (
+                <a
+                  href={activePreset.freeKeyGuideUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 font-medium text-orange-700 underline dark:text-orange-300"
+                >
+                  <span>Open key console</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+              <p className="mt-1 text-[10px] opacity-80">
+                Your key never leaves your browser except directly to your chosen provider.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Messages */}
+        <div ref={scrollRef} className="glass-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
+          {messages.map((msg) => {
+            const isUser = msg.role === 'user';
+            const isErr = Boolean(msg.reply?.errorCode);
+            return (
+              <div
+                key={msg.id}
+                className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
+              >
+                <div
+                  className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                    isUser
+                      ? 'glass-accent-btn rounded-br-md'
+                      : isErr
+                      ? 'border border-rose-500/45 bg-rose-500/15 text-[var(--text-primary)]'
+                      : 'border border-white/35 bg-white/45 text-[var(--text-primary)] dark:bg-slate-900/65'
+                  }`}
+                >
+                  {isErr && (
+                    <div className="mb-1 flex items-center gap-1.5 font-semibold text-rose-700 dark:text-rose-300">
+                      <AlertCircle className="h-3.5 w-3.5" />
+                      <span>API Key / Connection Notice</span>
+                    </div>
+                  )}
+
+                  {msg.text ? (
+                    renderFormattedText(msg.text)
+                  ) : (
+                    <span className="font-mono text-[11px] opacity-75">Thinking...</span>
+                  )}
+
+                  {msg.reply?.lawNote && (
+                    <div className="mt-2 rounded-xl border border-teal-500/35 bg-teal-500/15 px-2.5 py-1.5 text-[11px] text-teal-950 dark:text-teal-200">
+                      <span className="font-semibold">Rule: </span>
+                      {msg.reply.lawNote}
+                    </div>
+                  )}
+
+                  {msg.reply?.upgrades && msg.reply.upgrades.length > 0 && (
+                    <div className="mt-2 space-y-1 rounded-xl border border-orange-400/30 bg-orange-500/10 px-2.5 py-2">
+                      <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-orange-900 dark:text-orange-200">
+                        <Lightbulb className="h-3 w-3" />
+                        <span>Real-World Project Ideas</span>
+                      </div>
+                      <ul className="space-y-1 text-[11px] text-[var(--text-secondary)]">
+                        {msg.reply.upgrades.map((u, idx) => (
+                          <li key={idx}>• {u}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {(msg.reply?.highlight || msg.reply?.quickFix || isErr) && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {isErr && (
+                        <button
+                          type="button"
+                          onClick={() => setShowSettings(true)}
+                          className="glass-btn inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium"
+                        >
+                          <KeyRound className="h-3 w-3 text-orange-500" />
+                          <span>Open Settings</span>
+                        </button>
+                      )}
+
+                      {msg.reply?.highlight && (
+                        <button
+                          type="button"
+                          onClick={() => setMentorHighlight(msg.reply?.highlight ?? null)}
+                          className="glass-btn inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium"
+                        >
+                          <Crosshair className="h-3 w-3 text-orange-500" />
+                          <span>Highlight on canvas</span>
+                        </button>
+                      )}
+
+                      {msg.reply?.quickFix && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const ok = msg.reply?.quickFix?.apply();
+                            setMentorHighlight(null);
+                            if (ok) {
+                              setMessages((prev) => [
+                                ...prev,
+                                {
+                                  id: `fixed_${Date.now()}`,
+                                  role: 'mentor',
+                                  text: `Done! I applied **${msg.reply?.quickFix?.label.replace(
+                                    'Apply Fix: ',
+                                    ''
+                                  )}**. Check your live readings now!`,
+                                },
+                              ]);
+                            }
+                          }}
+                          className="glass-accent-btn inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold"
+                        >
+                          <Wrench className="h-3 w-3" />
+                          <span>{msg.reply.quickFix.label}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Quick Prompts */}
+        <div className="my-2 flex flex-wrap gap-1.5">
+          {[
+            'Diagnose my circuit',
+            'At what point will my LED burn out?',
+            'Give me real-world project ideas',
+          ].map((prompt) => (
+            <button
+              key={prompt}
+              type="button"
+              onClick={() => askSparky(prompt)}
+              className="glass-btn rounded-full px-2.5 py-1 text-[10px] font-medium"
+            >
+              <Sparkles className="mr-1 inline h-2.5 w-2.5 text-orange-500" />
+              {prompt}
+            </button>
+          ))}
+        </div>
+
+        {/* Input Form */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            askSparky(input);
+          }}
+          className="flex items-center gap-2"
+        >
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Ask Sparky anything about your circuit..."
+            aria-label="Ask Sparky mentor"
+            className="glass-focus min-w-0 flex-1 rounded-full border border-white/40 bg-white/30 px-3.5 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+          />
+          <GlassCircleButton
+            type="submit"
+            active
+            label="Send question to Sparky"
+            disabled={!input.trim() || isThinking}
+          >
+            <Send className="h-3.5 w-3.5" />
+          </GlassCircleButton>
+        </form>
+      </GlassPanel>
+    </div>
+  );
+};
