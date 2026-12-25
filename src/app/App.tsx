@@ -50,6 +50,7 @@ const SettingsPrivacyModal = lazy(() =>
 
 export const App: React.FC = () => {
   const backdropId = useCircuitStore((s) => s.backdrop);
+  const selectedPartIds = useCircuitStore((s) => s.selectedPartIds);
   const theme = BACKDROP_THEMES[backdropId];
 
   const reportOpen = useUiStore((s) => s.reportOpen);
@@ -57,13 +58,21 @@ export const App: React.FC = () => {
   const isScopeOpen = useUiStore((s) => s.isScopeOpen);
   const liteMode = useUiStore((s) => s.liteMode);
   const autoLiteActive = useUiStore((s) => s.autoLiteActive);
+  const autoOpenInspectorOnSelect = useUiStore((s) => s.autoOpenInspectorOnSelect);
   const tourOpen = useUiStore((s) => s.tourOpen);
   const settingsOpen = useUiStore((s) => s.settingsOpen);
   const setReportOpen = useUiStore((s) => s.setReportOpen);
   const setGalleryOpen = useUiStore((s) => s.setGalleryOpen);
   const setAutoLiteActive = useUiStore((s) => s.setAutoLiteActive);
+  const setInspectorOpen = useUiStore((s) => s.setInspectorOpen);
   const setTourOpen = useUiStore((s) => s.setTourOpen);
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
+
+  useEffect(() => {
+    if (autoOpenInspectorOnSelect && selectedPartIds.length > 0) {
+      setInspectorOpen(true);
+    }
+  }, [autoOpenInspectorOnSelect, selectedPartIds, setInspectorOpen]);
 
   const isCodeDrawerOpen = useSimulationStore((s) => s.isCodeDrawerOpen);
   const isSerialOpen = useSimulationStore((s) => s.isSerialOpen);
@@ -137,7 +146,7 @@ export const App: React.FC = () => {
       data-theme={theme.isDark ? 'dark' : 'light'}
       data-backdrop={theme.id}
       data-lite={isLiteEffective ? 'true' : 'false'}
-      className={`${theme.isDark ? 'dark ' : ''}relative flex h-screen w-screen flex-col overflow-hidden p-3.5 sm:p-5`}
+      className={`${theme.isDark ? 'dark ' : ''}relative flex h-screen w-screen flex-col overflow-hidden p-2.5 sm:p-3.5`}
       style={{ background: theme.backgroundStyle, ...(theme.cssVars as React.CSSProperties) }}
     >
       {/* Dreamy ambient blurred orbs behind the floating glass workspace (disabled in Lite Mode) */}
@@ -167,13 +176,13 @@ export const App: React.FC = () => {
         onOpenGallery={() => setGalleryOpen(true)}
       />
 
-      {/* Main spatial floating layout with slim left rail & generous whitespace gaps */}
-      <main className="relative z-10 my-3.5 flex min-h-0 flex-1 gap-3.5 sm:gap-4">
+      {/* Full-bleed Canvas Area with Left Rail & Floating On-Demand Side Panels */}
+      <main className="relative z-10 my-2.5 flex min-h-0 flex-1 gap-2.5 sm:gap-3">
         <SpatialSideRail />
-        <PartsShelf />
         <div className="min-w-0 flex-1">
           <CircuitCanvas />
         </div>
+        <PartsShelf />
         <RightInspector />
       </main>
 

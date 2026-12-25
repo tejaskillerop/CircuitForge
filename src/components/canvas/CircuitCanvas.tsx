@@ -19,7 +19,6 @@ import { formatCurrent, formatVoltage } from '@/engine/mnaSolver';
 import { BACKDROP_THEMES } from '@/app/themes';
 import { buildWirePath, getPinWorldPosition, GRID_SIZE, snapToGrid } from '@/utils/geometry';
 import { getSemanticWireColor, routeAllWires } from '@/utils/wireRouter';
-import { RadialDialMenu } from '@/components/glass/RadialDialMenu';
 
 interface HoveredPinInfo {
   partInstanceId: string;
@@ -70,6 +69,7 @@ export const CircuitCanvas: React.FC = () => {
   const mentorHighlight = useSimulationStore((s) => s.mentorHighlight);
   const showBreadboardConnections = useUiStore((s) => s.showBreadboardConnections);
   const toggleShowBreadboardConnections = useUiStore((s) => s.toggleShowBreadboardConnections);
+  const isInspectorOpen = useUiStore((s) => s.isInspectorOpen);
   const tidyPreview = useUiStore((s) => s.tidyPreview);
   const setTidyPreview = useUiStore((s) => s.setTidyPreview);
   const lastTidyAppliedAt = useUiStore((s) => s.lastTidyAppliedAt);
@@ -566,6 +566,7 @@ export const CircuitCanvas: React.FC = () => {
     e.preventDefault();
     const partId = e.dataTransfer.getData('application/circuitforge-part');
     if (!partId) return;
+    useUiStore.getState().setShelfOpen(false);
     const world = screenToWorld(e.clientX, e.clientY);
     const id = addPart(partId, world.x, world.y);
     if (id) {
@@ -1385,7 +1386,9 @@ export const CircuitCanvas: React.FC = () => {
         aria-checked={showBreadboardConnections}
         onClick={toggleShowBreadboardConnections}
         title="When enabled, softly highlights all breadboard holes electrically connected to the hovered hole"
-        className={`glass-pill glass-focus absolute right-3.5 top-3.5 z-20 flex items-center gap-2 px-3 py-1.5 text-xs font-medium transition ${
+        className={`glass-pill glass-focus absolute top-3.5 z-20 flex items-center gap-2 px-3 py-1.5 text-xs font-medium transition-all ${
+          isInspectorOpen ? 'right-[316px]' : 'right-16'
+        } ${
           showBreadboardConnections
             ? 'border-emerald-400/55 bg-emerald-500/20 text-[var(--text-primary)]'
             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -1488,11 +1491,6 @@ export const CircuitCanvas: React.FC = () => {
           </button>
         </div>
       )}
-
-      {/* Radial Dial Quick-Action Arc */}
-      <div className="pointer-events-none absolute bottom-4 left-4 z-20">
-        <RadialDialMenu />
-      </div>
     </div>
   );
 };

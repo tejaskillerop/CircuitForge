@@ -1,18 +1,25 @@
-import React, { useState } from 'react';
-import { AlertCircle, AlertTriangle, CheckCircle2, RotateCw, Trash2 } from 'lucide-react';
+import React from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, RotateCw, Trash2, X } from 'lucide-react';
 import { BACKDROP_THEMES } from '@/app/themes';
 import { getPartDefinition } from '@/parts/registry';
 import { formatBreadboardHoleLabel, isBreadboardPartId } from '@/parts/definitions/breadboard';
 import { CATEGORY_META, WireEndpoint } from '@/parts/types';
 import { useCircuitStore, WIRE_COLORS } from '@/state/useCircuitStore';
 import { useSimulationStore } from '@/state/useSimulationStore';
+import { useUiStore } from '@/state/useUiStore';
 import { formatCurrent, formatPower, formatVoltage } from '@/engine/mnaSolver';
-import { GlassPanel, GlassPillButton } from '@/components/glass/GlassPrimitives';
+import { GlassCircleButton, GlassPillButton } from '@/components/glass/GlassPrimitives';
 import { DotMatrixTelemetry } from '@/components/telemetry/DotMatrixWidgets';
 import { PinoutDiagramView } from './PinoutDiagramView';
 
 export const RightInspector: React.FC = () => {
-  const [tab, setTab] = useState<'inspector' | 'checker'>('inspector');
+  const reducedMotion = useReducedMotion();
+  const isInspectorOpen = useUiStore((s) => s.isInspectorOpen);
+  const toggleInspector = useUiStore((s) => s.toggleInspector);
+  const setInspectorOpen = useUiStore((s) => s.setInspectorOpen);
+  const tab = useUiStore((s) => s.inspectorTab);
+  const setTab = useUiStore((s) => s.setInspectorTab);
 
   const parts = useCircuitStore((s) => s.parts);
   const wires = useCircuitStore((s) => s.wires);
@@ -68,54 +75,95 @@ export const RightInspector: React.FC = () => {
   const warningCount = diagnostics.filter((d) => d.severity === 'warning').length;
 
   return (
-    <GlassPanel
-      ariaLabel="Inspector and Smart Checker"
-      className="flex h-full w-[224px] shrink-0 flex-col overflow-hidden p-3.5 lg:w-[292px] lg:p-4"
-    >
-      {/* Tab Header */}
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex rounded-full border border-white/30 bg-white/15 p-0.5">
-          <button
-            type="button"
-            onClick={() => setTab('inspector')}
-            className={`glass-focus rounded-full px-3 py-1 text-xs font-medium transition ${
-              tab === 'inspector'
-                ? 'glass-accent-btn'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            Inspector
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('checker')}
-            className={`glass-focus flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
-              tab === 'checker'
-                ? 'glass-accent-btn'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            <span>Checker</span>
-            {diagnostics.length > 0 && (
-              <span
-                className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] font-bold ${
-                  errorCount > 0
-                    ? 'bg-rose-500 text-white'
-                    : 'bg-amber-500 text-slate-950'
-                }`}
-              >
-                {diagnostics.length}
-              </span>
-            )}
-          </button>
-        </div>
+    <>
+      {/* Floating Right Info Toggle Button (always visible when panel is closed; closes on re-click) */}
+      {!isInspectorOpen && (
+        <button
+          type="button"
+          onClick={toggleInspector}
+          aria-expanded={false}
+          aria-label="Open Info & Checker panel (I)"
+          title="Inspector & Smart Checker (I)"
+          className="glass-btn glass-focus absolute right-3.5 top-3.5 z-30 flex h-9 w-9 items-center justify-center rounded-full shadow-lg"
+        >
+          <Info className="h-4 w-4" />
+          {diagnostics.length > 0 && (
+            <span
+              className={`absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[9.5px] font-bold shadow ${
+                errorCount > 0
+                  ? 'bg-rose-500 text-white'
+                  : 'bg-amber-400 text-slate-950'
+              }`}
+            >
+              {diagnostics.length}
+            </span>
+          )}
+        </button>
+      )}
 
-        {lastSavedAt && (
-          <span className="hidden font-mono text-[10px] text-[var(--text-muted)] xl:inline">
-            Autosaved
-          </span>
-        )}
-      </div>
+      {/* On-Demand Floating Inspector & Smart Checker Panel */}
+      <AnimatePresence>
+        {isInspectorOpen && (
+          <motion.aside
+            aria-label="Inspector and Smart Checker"
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: 20 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            className="glass-popover absolute bottom-0 right-0 top-0 z-30 flex w-[272px] flex-col overflow-hidden p-3.5 shadow-2xl sm:w-[304px] lg:p-4"
+          >
+            {/* Tab Header + Close/Info Toggle */}
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex rounded-full border border-white/30 bg-white/15 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setTab('inspector')}
+                  className={`glass-focus rounded-full px-3 py-1 text-xs font-medium transition ${
+                    tab === 'inspector'
+                      ? 'glass-accent-btn'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Inspector
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('checker')}
+                  className={`glass-focus flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
+                    tab === 'checker'
+                      ? 'glass-accent-btn'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <span>Checker</span>
+                  {diagnostics.length > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] font-bold ${
+                        errorCount > 0
+                          ? 'bg-rose-500 text-white'
+                          : 'bg-amber-500 text-slate-950'
+                      }`}
+                    >
+                      {diagnostics.length}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {lastSavedAt && (
+                  <span className="hidden font-mono text-[10px] text-[var(--text-muted)] sm:inline">
+                    Saved
+                  </span>
+                )}
+                <GlassCircleButton
+                  label="Close Info panel (I)"
+                  onClick={() => setInspectorOpen(false)}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </GlassCircleButton>
+              </div>
+            </div>
 
       {/* Checker Tab */}
       {tab === 'checker' && (
@@ -616,6 +664,9 @@ export const RightInspector: React.FC = () => {
           )}
         </div>
       )}
-    </GlassPanel>
+          </motion.aside>
+        )}
+      </AnimatePresence>
+    </>
   );
 };

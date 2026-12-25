@@ -1,38 +1,37 @@
 # CircuitForge Progress
 
-**Last Updated:** 2026-12-24
-**Current Stage:** Stage 7 — Component Redesign (Wave 1 Complete; Wave 2 Pending) + Breadboard, Selection, Smart Wiring & Wire Settings UI Complete
+**Last Updated:** 2026-12-25
+**Current Stage:** Stage 8 Complete + Production Release Readiness & Workspace Cleanup Complete (Deploying to GitHub Pages)
 
 ---
 
-## Finished Today (2026-12-24)
+## Finished Today (2026-12-25)
 
-### Stage 7 (Wave 1) — Flat Vector Tactile Component Redesign
-- Redrew Wave 1 components (`Arduino Uno R3`, `Resistor`, `LED`, `9V Battery`, `DC Motor`, and `Ground`) with thick dark outlines, muted slate/gunmetal bodies, fine grain/silkscreen, orange pin rings, and live color bands (`IEC 60062` + tolerance band) for resistors (`tests/stage7Wave1.test.ts`).
+### Stage 8 — 125-Part Datasheet Expansion & Searchable Favorites Shelf
+- Added **125 new datasheet-backed components** across 6 waves (bringing the total registry to **169 parts**): MCUs & boards (`Raspberry Pi 4 / Zero 2 W / Pico W`, `ESP32-S3`, `ESP32-C3`, `ESP-01`, `Arduino Nano / Mega 2560 / Leonardo / Pro Mini / Nano Every`, `STM32 Blue Pill`, `Teensy 4.0`, `ATtiny85`, `ATmega328P`, `micro:bit v2`), passives/diodes/displays, switches/transistors/power modules, logic/driver/ADC/DAC/RTC ICs, 18 environment-slider sensors, actuators, wireless modules, and lab tools (`tests/stage8Expansion.test.ts`).
+- Added a persisted **`★ Favorites`** toggle & filter chip in `src/components/shelf/PartsShelf.tsx`.
 
-### Real Breadboards (400-pt & 830-pt), Pin/Wire Visibility & Selection
-- Replaced the 6-column breadboard with accurate **Half-Size (400 tie points)** and **Full-Size (830 tie points)** breadboards, optional split power rails, visible plug tips seated above the board, and `tests/breadboardAndSelection.test.ts`.
-- Fixed breadboard hover to highlight **only the hovered hole** in yellow with an exact hole label (e.g., `top - rail, hole 5`) and added an opt-in **Show connections** toggle (off by default).
-- Added **`Ctrl+A` / `Cmd+A`** multi-selection for canvas parts and wires (`Delete`, group drag, `Esc`, `Ctrl+Z`) while preserving normal text selection inside the Code Editor, Sparky chat, and inputs.
+### Production Build, PWA, Web Worker, Lite Mode & Safety
+- Configured GitHub Pages `base` + chunk splitting (`vite.config.ts`) and lazy-loaded heavy drawers (`CodeEditorDrawer`, `OscilloscopePanel`, `MentorChatDrawer`, `ResultReportModal`, `LandingGalleryModal`, `ProfileBadgesModal`) in `src/app/App.tsx`, trimming initial `index-*.js` from `5,454.73 kB` down to `~211 kB`.
+- Added Web Worker MNA offloading (`src/workers/simWorker.ts`, `simWorkerClient.ts`), automatic + manual **Lite Mode**, 100-part/200-wire stress coverage (`tests/releaseReadiness.test.ts`), offline PWA assets (`public/sw.js`, `public/manifest.webmanifest`, `public/icon.svg`), React `ErrorBoundary`, Settings/Privacy/Feedback modal (`SettingsPrivacyModal.tsx`), 4-step `WelcomeTourModal.tsx` with ready first-visit example, and updated `README.md`.
 
-### Smart Wire Routing, Tidy & Wire Settings UI/UX
-- Added routing styles (`Curved`, `Right angle` with obstacle avoidance & bridge hops, `Straight`, `45° Corners`), wire thickness, moving current dots, net labels, `Color by meaning`, highlight-net-on-click, and **Tidy** auto-layout with one-step Undo (`tests/wiringAndTidy.test.ts`).
-- Built `WireSettingsPanel.tsx` (`Apply`, `Cancel`, `Reset to Default`, custom `<input type="color">` picker, and project persistence), removed the duplicate `Classic – Matte jumper` option so `Curved` is the sole curved option, and moved the `Custom` button inside the `Wire` toolbar button dropdown in `BottomDock.tsx`.
-- Added and verified four visual themes (**Dark Glass**, **Midnight Blue**, **Cyberpunk Neon**, **Clean Light**) alongside semantic popover variables (`.glass-popover`) and `.glass-accent-btn` hover specificity fixes in `src/styles/glass.css`.
+### Workspace Cleanup
+- Made **Parts Shelf** (`B`/`P`, auto-closes on drop or `Esc`, remembers search/category/favorites) and single **Info / Checker** drawer (`I`, badge count on button, opt-in auto-open on part select in Settings) floating `.glass-popover` overlays so the canvas expands to **`1190 × 594 px`** (`93%` width at `1280×800`) with zero layout jumps.
+- Removed duplicate `Scope`, `Code`, `Serial`, and `Sparky` buttons from `BottomDock.tsx` (kept solely in `SpatialSideRail.tsx` + `Undo` in bottom dock), moved the **`+` Radial Quick Dial** into the left toolbar without the faint dotted SVG arc, and added full keyboard shortcuts (`tests/workspaceCleanup.test.ts`).
 
 ---
 
 ## Half Done
-- **Stage 7 Wave 2 (Remaining Parts Redesign):** Wave 1 (`Arduino Uno R3`, `Resistor`, `LED`, `9V Battery`, `DC Motor`, `Ground`) is complete; remaining parts in `src/parts/definitions/` still need the Stage 7 flat vector tactile redraw.
+- None — Stage 8, release optimization, and workspace cleanup deliverables are code-complete and verified cleanly.
 
 ---
 
 ## Known Bugs / Minor Polish Notes
-1. **Radial Dial Internal Badge Overlap:** Inside `src/components/glass/RadialDialMenu.tsx`, the secondary `Report` text button overlaps slightly with the adjacent `Waveform Scope` arc orb when expanded.
-2. **Behavioral Models vs. Full Silicon:** ESP32/ESP8266/Pi Pico sketches run via simplified 3.3V behavioral GPIO/ADC channel mapping on the shared runtime (`Wi-Fi`, `BLE`, `PIO`, `I2C` packets, and transient `ngspice` waveforms are simplified models).
-3. **Node Test Warning:** Vitest logs a harmless Node `--localstorage-file` experimental warning during store initialization in Stage 4 tests.
+1. **Behavioral Models vs. Full Silicon:** Advanced boards/wireless/display ICs use simplified steady-state/behavioral pin models (disclosed in `pinoutNote`).
+2. **Placeholder Repo Links:** `README.md` live demo link and `SettingsPrivacyModal.tsx` `FEEDBACK_ISSUE_URL` still use `<your-username>` / `OWNER` placeholders until finalized after Pages goes live.
+3. **Node Test Warning:** Vitest logs a harmless Node `--localstorage-file` experimental warning during store initialization in tests.
 
 ---
 
 ## Exact Next Step
-Complete **Stage 7 Wave 2** (redraw the remaining components in `src/parts/definitions/` in the flat vector tactile style with exact datasheet pins and tests), then nudge the `Report` pill offset in `src/components/glass/RadialDialMenu.tsx` and capture `docs/screenshots/*.png` before deploying to GitHub Pages.
+Review the closed/open workspace cleanup and live GitHub Pages deployment (`https://tejaskillerop.github.io/CircuitForge/`), replace the `OWNER`/`<your-username>` placeholders in `README.md` and `SettingsPrivacyModal.tsx`, and collect feedback from initial testers.

@@ -1,24 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Activity,
   Cable,
   ChevronDown,
-  Code2,
   Grid,
   MousePointer2,
   RotateCcw,
   RotateCw,
   SlidersHorizontal,
-  Sparkles,
-  Terminal,
   Trash2,
+  Undo2,
   Wand2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { getPartDefinition } from '@/parts/registry';
 import { useCircuitStore, WIRE_COLORS } from '@/state/useCircuitStore';
-import { useSimulationStore } from '@/state/useSimulationStore';
 import { useUiStore } from '@/state/useUiStore';
 import { computeTidyLayout } from '@/utils/tidyLayout';
 import { GlassCircleButton, GlassPillButton } from '@/components/glass/GlassPrimitives';
@@ -37,19 +33,12 @@ export const BottomDock: React.FC = () => {
   const selectedPartIds = useCircuitStore((s) => s.selectedPartIds);
   const selectedWireId = useCircuitStore((s) => s.selectedWireId);
   const selectedWireIds = useCircuitStore((s) => s.selectedWireIds);
+  const canUndo = useCircuitStore((s) => s.past.length > 0);
 
-  const isCodeDrawerOpen = useSimulationStore((s) => s.isCodeDrawerOpen);
-  const isSerialOpen = useSimulationStore((s) => s.isSerialOpen);
-  const isMentorOpen = useSimulationStore((s) => s.isMentorOpen);
-  const isScopeOpen = useUiStore((s) => s.isScopeOpen);
   const isWireMenuOpen = useUiStore((s) => s.isWireMenuOpen);
   const tidyPreview = useUiStore((s) => s.tidyPreview);
-  const toggleScope = useUiStore((s) => s.toggleScope);
   const setWireMenuOpen = useUiStore((s) => s.setWireMenuOpen);
   const setTidyPreview = useUiStore((s) => s.setTidyPreview);
-  const setCodeDrawerOpen = useSimulationStore((s) => s.setCodeDrawerOpen);
-  const setSerialOpen = useSimulationStore((s) => s.setSerialOpen);
-  const setMentorOpen = useSimulationStore((s) => s.setMentorOpen);
 
   const setActiveTool = useCircuitStore((s) => s.setActiveTool);
   const setWireColor = useCircuitStore((s) => s.setWireColor);
@@ -57,6 +46,7 @@ export const BottomDock: React.FC = () => {
   const toggleGridSnap = useCircuitStore((s) => s.toggleGridSnap);
   const setViewport = useCircuitStore((s) => s.setViewport);
   const resetViewport = useCircuitStore((s) => s.resetViewport);
+  const undo = useCircuitStore((s) => s.undo);
   const rotateSelected = useCircuitStore((s) => s.rotateSelected);
   const deleteSelected = useCircuitStore((s) => s.deleteSelected);
 
@@ -169,7 +159,7 @@ export const BottomDock: React.FC = () => {
           )}
 
           {/* Wire Color Quick Palette */}
-          <div className="hidden items-center gap-1 px-1 2xl:flex">
+          <div className="hidden items-center gap-1 px-1 md:flex">
             {WIRE_COLORS.map((c) => (
               <button
                 key={c.id}
@@ -193,7 +183,15 @@ export const BottomDock: React.FC = () => {
 
         <span className="h-5 w-px bg-white/25" aria-hidden="true" />
 
-        {/* Part Actions + Tidy */}
+        {/* Drawing Actions: Undo, Rotate, Delete, Grid, Tidy */}
+        <GlassCircleButton
+          label="Undo (Ctrl+Z)"
+          onClick={undo}
+          disabled={!canUndo}
+        >
+          <Undo2 className="h-4 w-4" />
+        </GlassCircleButton>
+
         <GlassCircleButton
           label="Rotate selected (R)"
           onClick={rotateSelected}
@@ -262,46 +260,6 @@ export const BottomDock: React.FC = () => {
         >
           <ZoomIn className="h-4 w-4" />
         </GlassCircleButton>
-
-        <span className="h-5 w-px bg-white/25" aria-hidden="true" />
-
-        <GlassPillButton
-          active={isScopeOpen}
-          onClick={toggleScope}
-          title="Open Hardware Waveform Scope"
-        >
-          <Activity className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Scope</span>
-        </GlassPillButton>
-
-        <GlassPillButton
-          active={isCodeDrawerOpen}
-          onClick={() => setCodeDrawerOpen(!isCodeDrawerOpen)}
-          title="Open Arduino Code Editor"
-        >
-          <Code2 className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Code</span>
-        </GlassPillButton>
-
-        <GlassPillButton
-          active={isSerialOpen}
-          onClick={() => setSerialOpen(!isSerialOpen)}
-          title="Open Serial Monitor"
-        >
-          <Terminal className="h-3.5 w-3.5" />
-          <span className="hidden 2xl:inline">Serial Monitor</span>
-          <span className="hidden sm:inline 2xl:hidden">Serial</span>
-        </GlassPillButton>
-
-        <GlassPillButton
-          active={isMentorOpen}
-          onClick={() => setMentorOpen(!isMentorOpen)}
-          title="Open Sparky AI Mentor"
-        >
-          <Sparkles className="h-3.5 w-3.5" />
-          <span className="hidden 2xl:inline">Sparky Mentor</span>
-          <span className="hidden sm:inline 2xl:hidden">Sparky</span>
-        </GlassPillButton>
       </div>
 
       {/* Responsive Wire Settings Popup */}

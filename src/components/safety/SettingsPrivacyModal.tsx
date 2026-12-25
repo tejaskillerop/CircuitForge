@@ -26,6 +26,8 @@ export const SettingsPrivacyModal: React.FC<SettingsPrivacyModalProps> = ({
   const liteMode = useUiStore((s) => s.liteMode);
   const autoLiteActive = useUiStore((s) => s.autoLiteActive);
   const setLiteMode = useUiStore((s) => s.setLiteMode);
+  const autoOpenInspectorOnSelect = useUiStore((s) => s.autoOpenInspectorOnSelect);
+  const setAutoOpenInspectorOnSelect = useUiStore((s) => s.setAutoOpenInspectorOnSelect);
 
   if (!open) return null;
 
@@ -92,6 +94,17 @@ export const SettingsPrivacyModal: React.FC<SettingsPrivacyModalProps> = ({
               );
             })}
           </div>
+
+          <label className="mt-2 flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-[var(--glass-border)] bg-[var(--pill-bg)] px-3 py-2 text-xs text-[var(--text-primary)]">
+            <span>Auto-open Info panel when selecting a part</span>
+            <input
+              type="checkbox"
+              aria-label="Auto-open Info panel when selecting a part"
+              checked={autoOpenInspectorOnSelect}
+              onChange={(e) => setAutoOpenInspectorOnSelect(e.target.checked)}
+              className="h-4 w-4 accent-orange-500"
+            />
+          </label>
         </section>
 
         {/* Privacy & Offline */}

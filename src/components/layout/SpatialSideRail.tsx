@@ -14,9 +14,11 @@ import { useCircuitStore } from '@/state/useCircuitStore';
 import { useSimulationStore } from '@/state/useSimulationStore';
 import { useUiStore } from '@/state/useUiStore';
 import { GlassCircleButton } from '@/components/glass/GlassPrimitives';
+import { RadialDialMenu } from '@/components/glass/RadialDialMenu';
 
 /**
- * Spatial glass slim vertical icon dock (Reference 1 layout) for rapid mode & panel switching.
+ * Spatial glass slim vertical icon dock holding Parts Shelf, Plus Quick Dial,
+ * Scope, Code Editor, Serial Monitor, Report, Gallery & Sparky AI Mentor.
  */
 export const SpatialSideRail: React.FC = () => {
   const activeTool = useCircuitStore((s) => s.activeTool);
@@ -39,11 +41,11 @@ export const SpatialSideRail: React.FC = () => {
   return (
     <aside
       aria-label="Spatial Quick Dock"
-      className="glass-pill hidden shrink-0 flex-col items-center justify-between gap-2 py-3 px-1.5 sm:flex"
+      className="glass-pill relative z-40 flex shrink-0 flex-col items-center justify-between gap-2 px-1.5 py-2.5"
     >
-      <div className="flex flex-col items-center gap-2">
+      <div className="flex flex-col items-center gap-1.5">
         <GlassCircleButton
-          label={isShelfOpen ? 'Hide Parts Shelf' : 'Show Parts Shelf'}
+          label={isShelfOpen ? 'Hide Parts Shelf (B)' : 'Show Parts Shelf (B)'}
           active={isShelfOpen}
           onClick={toggleShelf}
         >
@@ -66,10 +68,12 @@ export const SpatialSideRail: React.FC = () => {
           <Cable className="h-4 w-4" />
         </GlassCircleButton>
 
+        <RadialDialMenu />
+
         <span className="my-0.5 h-px w-5 bg-white/25" aria-hidden="true" />
 
         <GlassCircleButton
-          label="Waveform Oscilloscope"
+          label="Waveform Oscilloscope (O)"
           active={isScopeOpen}
           onClick={toggleScope}
         >
@@ -77,7 +81,7 @@ export const SpatialSideRail: React.FC = () => {
         </GlassCircleButton>
 
         <GlassCircleButton
-          label="Sketch Code Editor"
+          label="Sketch Code Editor (C)"
           active={isCodeDrawerOpen}
           onClick={() => setCodeDrawerOpen(!isCodeDrawerOpen)}
         >
@@ -85,7 +89,7 @@ export const SpatialSideRail: React.FC = () => {
         </GlassCircleButton>
 
         <GlassCircleButton
-          label="Serial Monitor"
+          label="Serial Monitor (M)"
           active={isSerialOpen}
           onClick={() => setSerialOpen(!isSerialOpen)}
         >
@@ -108,7 +112,7 @@ export const SpatialSideRail: React.FC = () => {
       </div>
 
       <GlassCircleButton
-        label="Sparky AI Mentor"
+        label="Sparky AI Mentor (K)"
         active={isMentorOpen}
         onClick={() => setMentorOpen(!isMentorOpen)}
       >

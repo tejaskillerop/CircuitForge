@@ -5,6 +5,16 @@ export type ScopeTimebaseMs = 10 | 25 | 50 | 100;
 export type LiteModePreference = 'auto' | 'on' | 'off';
 
 const LITE_MODE_STORAGE_KEY = 'circuitforge_lite_mode_v1';
+const AUTO_INSPECTOR_STORAGE_KEY = 'circuitforge_auto_inspector_v1';
+
+function loadAutoInspector(): boolean {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return false;
+    return window.localStorage.getItem(AUTO_INSPECTOR_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 function loadLiteMode(): LiteModePreference {
   try {
@@ -28,6 +38,11 @@ export interface TidyPreviewState {
 interface UiStoreState {
   isShelfOpen: boolean;
   shelfCategory: PartCategory | 'all';
+  shelfQuery: string;
+  shelfFavoritesOnly: boolean;
+  isInspectorOpen: boolean;
+  inspectorTab: 'inspector' | 'checker';
+  autoOpenInspectorOnSelect: boolean;
   isScopeOpen: boolean;
   scopePaused: boolean;
   scopeTimebaseMs: ScopeTimebaseMs;
@@ -45,6 +60,12 @@ interface UiStoreState {
   setShelfOpen: (open: boolean) => void;
   toggleShelf: () => void;
   setShelfCategory: (cat: PartCategory | 'all') => void;
+  setShelfQuery: (query: string) => void;
+  setShelfFavoritesOnly: (favOnly: boolean) => void;
+  setInspectorOpen: (open: boolean) => void;
+  toggleInspector: () => void;
+  setInspectorTab: (tab: 'inspector' | 'checker') => void;
+  setAutoOpenInspectorOnSelect: (enabled: boolean) => void;
   setScopeOpen: (open: boolean) => void;
   toggleScope: () => void;
   setScopePaused: (paused: boolean) => void;
@@ -66,8 +87,13 @@ interface UiStoreState {
 const TIMEBASE_STEPS: ScopeTimebaseMs[] = [10, 25, 50, 100];
 
 export const useUiStore = create<UiStoreState>((set) => ({
-  isShelfOpen: true,
+  isShelfOpen: false,
   shelfCategory: 'all',
+  shelfQuery: '',
+  shelfFavoritesOnly: false,
+  isInspectorOpen: false,
+  inspectorTab: 'inspector',
+  autoOpenInspectorOnSelect: loadAutoInspector(),
   isScopeOpen: false,
   scopePaused: false,
   scopeTimebaseMs: 25,
@@ -84,7 +110,22 @@ export const useUiStore = create<UiStoreState>((set) => ({
 
   setShelfOpen: (isShelfOpen) => set({ isShelfOpen }),
   toggleShelf: () => set((s) => ({ isShelfOpen: !s.isShelfOpen })),
-  setShelfCategory: (shelfCategory) => set({ shelfCategory, isShelfOpen: true }),
+  setShelfCategory: (shelfCategory) => set({ shelfCategory, isShelfOpen: true, shelfFavoritesOnly: false }),
+  setShelfQuery: (shelfQuery) => set({ shelfQuery }),
+  setShelfFavoritesOnly: (shelfFavoritesOnly) => set({ shelfFavoritesOnly }),
+  setInspectorOpen: (isInspectorOpen) => set({ isInspectorOpen }),
+  toggleInspector: () => set((s) => ({ isInspectorOpen: !s.isInspectorOpen })),
+  setInspectorTab: (inspectorTab) => set({ inspectorTab }),
+  setAutoOpenInspectorOnSelect: (autoOpenInspectorOnSelect) => {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(AUTO_INSPECTOR_STORAGE_KEY, String(autoOpenInspectorOnSelect));
+      }
+    } catch {
+      // ignore storage write errors
+    }
+    set({ autoOpenInspectorOnSelect });
+  },
   setScopeOpen: (isScopeOpen) => set({ isScopeOpen }),
   toggleScope: () => set((s) => ({ isScopeOpen: !s.isScopeOpen })),
   setScopePaused: (scopePaused) => set({ scopePaused }),
