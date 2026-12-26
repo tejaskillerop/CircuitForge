@@ -96,18 +96,21 @@ export const ldrPart: PartDefinition<LdrProps> = {
     const r = ldrResistanceOhms(light);
     return (
       <g className="cursor-pointer">
-        <line x1="0" y1="28" x2="22" y2="28" stroke="#cbd5e1" strokeWidth="3" strokeLinecap="round" />
-        <line x1="58" y1="28" x2="80" y2="28" stroke="#cbd5e1" strokeWidth="3" strokeLinecap="round" />
-        <circle cx="40" cy="28" r="19" fill="#fef3c7" stroke="rgba(255,255,255,0.8)" strokeWidth="1.3" />
+        <line x1="0" y1="28" x2="21" y2="28" stroke="#0b0e14" strokeWidth="5" strokeLinecap="round" />
+        <line x1="0" y1="28" x2="21" y2="28" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" />
+        <line x1="59" y1="28" x2="80" y2="28" stroke="#0b0e14" strokeWidth="5" strokeLinecap="round" />
+        <line x1="59" y1="28" x2="80" y2="28" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="40" cy="28" r="19" fill="#f1e4c8" stroke="#0b0e14" strokeWidth="2.4" />
+        <circle cx="40" cy="28" r="15" fill="#fef3c7" stroke="#b45309" strokeWidth="1" />
         <path
           d="M 27 21 L 53 21 L 28 28 L 52 28 L 27 35 L 53 35"
           fill="none"
-          stroke="#b45309"
-          strokeWidth="2.4"
+          stroke="#9a3412"
+          strokeWidth="2.5"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <text x="40" y="53" textAnchor="middle" fill="#fed7aa" fontSize="6.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        <text x="40" y="53" textAnchor="middle" fill="#fed7aa" fontSize="6.5" fontWeight="800" fontFamily="JetBrains Mono, monospace">
           {formatResistanceLabel(r)}
         </text>
       </g>

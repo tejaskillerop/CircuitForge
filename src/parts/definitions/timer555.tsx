@@ -107,24 +107,28 @@ export const timer555Part: PartDefinition<Timer555Props> = {
     <g>
       {[20, 40, 60, 80].map((y) => (
         <g key={y}>
-          <rect x="0" y={y - 3} width="15" height="6" rx="2" fill="#cbd5e1" />
-          <rect x="95" y={y - 3} width="15" height="6" rx="2" fill="#cbd5e1" />
+          <rect x="0" y={y - 3.5} width="16" height="7" rx="1.5" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1.5" />
+          <rect x="94" y={y - 3.5} width="16" height="7" rx="1.5" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1.5" />
         </g>
       ))}
-      <rect x="13" y="8" width="84" height="84" rx="10" fill="#18181b" stroke="rgba(255,255,255,0.38)" strokeWidth="1.2" />
-      <path d="M 47 8 A 8 8 0 0 0 63 8" fill="#09090b" stroke="rgba(255,255,255,0.28)" />
-      <circle cx="22" cy="18" r="2.2" fill="#64748b" />
-      <text x="55" y="54" textAnchor="middle" fill="#f8fafc" fontSize="12" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-        NE555
+      <rect x="13" y="6" width="84" height="88" rx="4" fill="#181b20" stroke="#0b0e14" strokeWidth="2.4" />
+      <rect x="16" y="9" width="78" height="82" rx="2" fill="#232832" stroke="#334155" strokeWidth="1" />
+      <path d="M 47 6 A 8 8 0 0 0 63 6" fill="#090d16" stroke="#0b0e14" strokeWidth="1.5" />
+      <circle cx="22" cy="15" r="2.6" fill="#ff7a3d" stroke="#0b0e14" strokeWidth="1" />
+      <text x="55" y="48" textAnchor="middle" fill="#f8fafc" fontSize="10.5" fontWeight="800" fontFamily="JetBrains Mono, monospace">
+        NE555P
       </text>
-      <text x="19" y="23" fill="#2dd4bf" fontSize="6.4" fontFamily="JetBrains Mono, monospace">1 GND</text>
-      <text x="19" y="43" fill="#94a3b8" fontSize="6.4" fontFamily="JetBrains Mono, monospace">2 TRG</text>
-      <text x="19" y="63" fill="#fb923c" fontSize="6.4" fontFamily="JetBrains Mono, monospace">3 OUT</text>
-      <text x="19" y="83" fill="#94a3b8" fontSize="6.4" fontFamily="JetBrains Mono, monospace">4 RST</text>
-      <text x="91" y="23" textAnchor="end" fill="#fb923c" fontSize="6.4" fontFamily="JetBrains Mono, monospace">VCC 8</text>
-      <text x="91" y="43" textAnchor="end" fill="#94a3b8" fontSize="6.4" fontFamily="JetBrains Mono, monospace">DIS 7</text>
-      <text x="91" y="63" textAnchor="end" fill="#94a3b8" fontSize="6.4" fontFamily="JetBrains Mono, monospace">THR 6</text>
-      <text x="91" y="83" textAnchor="end" fill="#94a3b8" fontSize="6.4" fontFamily="JetBrains Mono, monospace">CTL 5</text>
+      <text x="55" y="59" textAnchor="middle" fill="#94a3b8" fontSize="5.8" fontFamily="JetBrains Mono, monospace">
+        DIP-8 TIMER
+      </text>
+      <text x="19" y="23" fill="#2dd4bf" fontSize="6" fontWeight="700" fontFamily="JetBrains Mono, monospace">1 GND</text>
+      <text x="19" y="43" fill="#cbd5e1" fontSize="6" fontWeight="700" fontFamily="JetBrains Mono, monospace">2 TRG</text>
+      <text x="19" y="63" fill="#fb923c" fontSize="6" fontWeight="700" fontFamily="JetBrains Mono, monospace">3 OUT</text>
+      <text x="19" y="83" fill="#cbd5e1" fontSize="6" fontWeight="700" fontFamily="JetBrains Mono, monospace">4 RST</text>
+      <text x="91" y="23" textAnchor="end" fill="#fb923c" fontSize="6" fontWeight="700" fontFamily="JetBrains Mono, monospace">VCC 8</text>
+      <text x="91" y="43" textAnchor="end" fill="#cbd5e1" fontSize="6" fontWeight="700" fontFamily="JetBrains Mono, monospace">DIS 7</text>
+      <text x="91" y="63" textAnchor="end" fill="#cbd5e1" fontSize="6" fontWeight="700" fontFamily="JetBrains Mono, monospace">THR 6</text>
+      <text x="91" y="83" textAnchor="end" fill="#cbd5e1" fontSize="6" fontWeight="700" fontFamily="JetBrains Mono, monospace">CTL 5</text>
       <title>555 Timer {instance.instanceId}</title>
     </g>
   ),

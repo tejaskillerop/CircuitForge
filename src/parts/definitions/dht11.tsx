@@ -103,22 +103,26 @@ export const dht11Part: PartDefinition<Dht11Props> = {
   renderSvg: ({ instance }) => (
     <g>
       {[18, 36, 54, 72].map((px, idx) => (
-        <line key={px} x1={px} y1="70" x2={px} y2="95" stroke={idx === 0 ? '#f97316' : idx === 3 ? '#94a3b8' : '#cbd5e1'} strokeWidth="2.8" strokeLinecap="round" />
+        <g key={px}>
+          <line x1={px} y1="70" x2={px} y2="95" stroke="#0b0e14" strokeWidth="5" strokeLinecap="round" />
+          <line x1={px} y1="70" x2={px} y2="95" stroke={idx === 0 ? '#f97316' : idx === 3 ? '#94a3b8' : '#cbd5e1'} strokeWidth="2.4" strokeLinecap="round" />
+        </g>
       ))}
-      <rect x="10" y="6" width="70" height="66" rx="8" fill="#0284c7" stroke="rgba(255,255,255,0.5)" strokeWidth="1.3" />
+      <rect x="10" y="6" width="70" height="66" rx="4" fill="#0284c7" stroke="#0b0e14" strokeWidth="2.4" />
+      <rect x="14" y="10" width="62" height="46" rx="2" fill="#0369a1" stroke="#0b0e14" strokeWidth="1.2" />
       {/* Signature perforated sensor grille */}
-      <g fill="#0c4a6e" opacity="0.85">
-        {[16, 26, 36, 46].map((gy) =>
-          [19, 31, 43, 55, 67].map((gx) => <rect key={`${gx}-${gy}`} x={gx} y={gy} width="6" height="6" rx="1.5" />)
+      <g fill="#0c4a6e" stroke="#0b0e14" strokeWidth="0.6">
+        {[14, 24, 34, 44].map((gy) =>
+          [19, 31, 43, 55, 67].map((gx) => <rect key={`${gx}-${gy}`} x={gx} y={gy} width="6" height="6" rx="1" />)
         )}
       </g>
-      <text x="45" y="65" textAnchor="middle" fill="#e0f2fe" fontSize="8" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+      <text x="45" y="66" textAnchor="middle" fill="#f8fafc" fontSize="7.4" fontWeight="800" fontFamily="JetBrains Mono, monospace">
         DHT11 {instance.props.humidityPct}%
       </text>
-      <text x="18" y="86" textAnchor="middle" fill="#fb923c" fontSize="5.8" fontWeight="700">1:VDD</text>
-      <text x="36" y="86" textAnchor="middle" fill="#e2e8f0" fontSize="5.8" fontWeight="700">2:DAT</text>
-      <text x="54" y="86" textAnchor="middle" fill="#64748b" fontSize="5.8" fontWeight="700">3:NC</text>
-      <text x="72" y="86" textAnchor="middle" fill="#2dd4bf" fontSize="5.8" fontWeight="700">4:GND</text>
+      <text x="18" y="86" textAnchor="middle" fill="#fb923c" fontSize="5.8" fontWeight="800">1:VDD</text>
+      <text x="36" y="86" textAnchor="middle" fill="#e2e8f0" fontSize="5.8" fontWeight="800">2:DAT</text>
+      <text x="54" y="86" textAnchor="middle" fill="#64748b" fontSize="5.8" fontWeight="800">3:NC</text>
+      <text x="72" y="86" textAnchor="middle" fill="#2dd4bf" fontSize="5.8" fontWeight="800">4:GND</text>
     </g>
   ),
 };

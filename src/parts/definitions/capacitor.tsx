@@ -1,6 +1,21 @@
 import { Diagnostic, PartDefinition } from '../types';
 import { formatVoltage } from '@/engine/mnaSolver';
 
+export function formatCapacitorEiaCode(picofarads: number): string {
+  const safe = Math.max(0.5, Number.isFinite(picofarads) ? picofarads : 100_000);
+  if (safe < 10) {
+    return String(safe).replace('.', 'R');
+  }
+  let exp = Math.floor(Math.log10(safe)) - 1;
+  let sig = Math.round(safe / Math.pow(10, exp));
+  if (sig >= 100) {
+    sig = Math.round(sig / 10);
+    exp += 1;
+  }
+  const clampedExp = Math.max(0, Math.min(9, exp));
+  return `${String(sig).padStart(2, '0')}${clampedExp}`;
+}
+
 export interface CapacitorProps extends Record<string, unknown> {
   capacitanceUf: number;
   ratedVoltage: number;
@@ -116,24 +131,50 @@ export const capacitorPart: PartDefinition<CapacitorProps> = {
       return diagnostics;
     },
   ],
-  renderSvg: ({ instance }) => (
-    <g>
-      <defs>
-        <linearGradient id={`capBody-${instance.instanceId}`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#1e293b" />
-          <stop offset="65%" stopColor="#334155" />
-          <stop offset="100%" stopColor="#cbd5e1" />
-        </linearGradient>
-      </defs>
-      <line x1="20" y1="48" x2="20" y2="70" stroke="#cbd5e1" strokeWidth="3.2" strokeLinecap="round" />
-      <line x1="50" y1="48" x2="50" y2="70" stroke="#94a3b8" strokeWidth="3.2" strokeLinecap="round" />
-      <rect x="13" y="10" width="44" height="40" rx="10" fill={`url(#capBody-${instance.instanceId})`} stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" />
-      <ellipse cx="35" cy="11" rx="20" ry="4.5" fill="#cbd5e1" />
-      <rect x="44" y="12" width="11" height="36" rx="3" fill="rgba(248, 250, 252, 0.78)" />
-      <text x="29" y="34" textAnchor="middle" fill="#ffffff" fontSize="9.5" fontWeight="600" fontFamily="JetBrains Mono, monospace">
-        {instance.props.capacitanceUf}µF
-      </text>
-      <text x="49.5" y="34" textAnchor="middle" fill="#334155" fontSize="11" fontWeight="700">-</text>
-    </g>
-  ),
+  renderSvg: ({ instance }) => {
+    const uf = Number(instance.props.capacitanceUf ?? 100);
+    const rv = Number(instance.props.ratedVoltage ?? 16);
+    const label = uf >= 1000 ? `${(uf / 1000).toFixed(1).replace(/\.0$/, '')}mF` : `${uf}µF`;
+    return (
+      <g>
+        <defs>
+          <pattern id={`capGrain-${instance.instanceId}`} width="4" height="4" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.5" fill="rgba(255,255,255,0.06)" />
+            <circle cx="3" cy="3" r="0.5" fill="rgba(0,0,0,0.22)" />
+          </pattern>
+        </defs>
+        {/* Longer Positive (+) Anode Lead vs Shorter Negative (-) Lead */}
+        <line x1="20" y1="44" x2="20" y2="70" stroke="#0b0e14" strokeWidth="5.2" strokeLinecap="round" />
+        <line x1="20" y1="44" x2="20" y2="70" stroke="#e2e8f0" strokeWidth="2.5" strokeLinecap="round" />
+        <line x1="50" y1="48" x2="50" y2="70" stroke="#0b0e14" strokeWidth="5.2" strokeLinecap="round" />
+        <line x1="50" y1="48" x2="50" y2="70" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" />
+        {/* Bottom rubber bung */}
+        <rect x="15" y="45" width="40" height="6" rx="2" fill="#0f172a" stroke="#0b0e14" strokeWidth="1.5" />
+
+        {/* Matte Indigo/Slate Electrolytic Cylinder Sleeve */}
+        <rect x="12" y="8" width="46" height="41" rx="7" fill="#1e293b" stroke="#0b0e14" strokeWidth="2.4" />
+        <rect x="12" y="8" width="46" height="41" rx="7" fill={`url(#capGrain-${instance.instanceId})`} />
+
+        {/* Brushed Aluminum Top Cap + Relief Score Cross */}
+        <ellipse cx="35" cy="11" rx="21" ry="4.5" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1.8" />
+        <line x1="26" y1="11" x2="44" y2="11" stroke="#475569" strokeWidth="1.2" />
+        <line x1="35" y1="8" x2="35" y2="14" stroke="#475569" strokeWidth="1.2" />
+
+        {/* Prominent Vertical Negative Polarity Stripe with '-' Arrows */}
+        <rect x="44" y="14" width="12" height="33" rx="2" fill="#e2e8f0" stroke="#0b0e14" strokeWidth="1.3" />
+        <text x="50" y="25" textAnchor="middle" fill="#0f172a" fontSize="9.5" fontWeight="900">−</text>
+        <text x="50" y="34" textAnchor="middle" fill="#0f172a" fontSize="7" fontWeight="900">▼</text>
+        <text x="50" y="43" textAnchor="middle" fill="#0f172a" fontSize="9.5" fontWeight="900">−</text>
+
+        {/* Long Lead '+' Stamp & Capacitance/Voltage Print */}
+        <text x="15" y="61" fill="#fb923c" fontSize="8" fontWeight="900" fontFamily="JetBrains Mono, monospace">+</text>
+        <text x="28" y="28" textAnchor="middle" fill="#f8fafc" fontSize="7.5" fontWeight="800" fontFamily="JetBrains Mono, monospace">
+          {label}
+        </text>
+        <text x="28" y="39" textAnchor="middle" fill="#eab308" fontSize="6.8" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+          {rv}V
+        </text>
+      </g>
+    );
+  },
 };

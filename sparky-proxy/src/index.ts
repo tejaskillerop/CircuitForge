@@ -31,9 +31,11 @@ export interface SparkyProxyHistoryItem {
 }
 
 export interface SparkyProxyRequestBody {
+  mode?: unknown;
   userMessage?: unknown;
   history?: unknown;
   circuitState?: unknown;
+  partCatalog?: unknown;
 }
 
 /** Single default Gemini free-tier model setting (can be overridden via GEMINI_MODEL var). */
@@ -258,6 +260,24 @@ export function buildWorkerSparkySystemPrompt(circuitState: unknown): string {
     '',
     'LIVE READ-ONLY CIRCUIT SNAPSHOT (JSON):',
     boundedCircuit,
+  ].join('\n');
+}
+
+export function buildWorkerBuilderSystemPrompt(partCatalog: unknown, circuitState: unknown): string {
+  const catalogJson = JSON.stringify(partCatalog ?? []).slice(0, 12000);
+  const circuitJson = JSON.stringify(circuitState ?? {}).slice(0, 6000);
+  return [
+    'You are Sparky Builder inside CircuitForge.',
+    'Return ONLY valid JSON matching this schema (no markdown outside JSON):',
+    '{"projectName":string,"powerSummary":string,"boardSummary":string,"summary":string,"parts":[{"refId":string,"partId":string,"x":number,"y":number,"props":{},"why":string,"lawNote":string}],"wires":[{"fromRef":string,"fromPinId":string,"toRef":string,"toPinId":string,"why":string}],"arduinoCode":string,"codeExplanation":string,"circuitLaws":[string]}',
+    'STRICT RULES:',
+    '1. ONLY use partId and exact pinIds from VERIFIED PART CATALOG below. Never invent any partId or pinId.',
+    '2. Low voltage DC ONLY (3.3V, 5V USB, or <=24V battery). Maximum 12 parts.',
+    '3. Always include a ground ("ground" with pin "gnd"), protect LEDs with current-limiting resistors (Ohm’s Law), and explain why + circuit law per part.',
+    'VERIFIED PART CATALOG JSON:',
+    catalogJson,
+    'CURRENT CIRCUIT STATE JSON:',
+    circuitJson,
   ].join('\n');
 }
 
@@ -519,14 +539,19 @@ export async function handleSparkyProxyRequest(
     { role: 'user', parts: [{ text: trimmedMessage }] },
   ];
 
+  const isBuilderMode = parsedBody.mode === 'builder';
+  const systemPromptText = isBuilderMode
+    ? buildWorkerBuilderSystemPrompt(parsedBody.partCatalog, parsedBody.circuitState)
+    : buildWorkerSparkySystemPrompt(parsedBody.circuitState);
+
   const payloadBody = JSON.stringify({
     systemInstruction: {
-      parts: [{ text: buildWorkerSparkySystemPrompt(parsedBody.circuitState) }],
+      parts: [{ text: systemPromptText }],
     },
     contents,
     generationConfig: {
-      temperature: 0.35,
-      maxOutputTokens,
+      temperature: isBuilderMode ? 0.2 : 0.35,
+      maxOutputTokens: isBuilderMode ? Math.max(maxOutputTokens, 1350) : maxOutputTokens,
     },
   });
 

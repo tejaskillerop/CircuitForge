@@ -22,6 +22,9 @@ export default defineConfig({
             if (id.includes('avr8js')) {
               return 'vendor-avr8js';
             }
+            if (id.includes('three')) {
+              return 'vendor-three';
+            }
             if (id.includes('framer-motion')) {
               return 'vendor-motion';
             }

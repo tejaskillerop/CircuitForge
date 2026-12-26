@@ -6,6 +6,19 @@ export type LiteModePreference = 'auto' | 'on' | 'off';
 
 const LITE_MODE_STORAGE_KEY = 'circuitforge_lite_mode_v1';
 const AUTO_INSPECTOR_STORAGE_KEY = 'circuitforge_auto_inspector_v1';
+const RECENT_PARTS_STORAGE_KEY = 'circuitforge_recent_parts_v1';
+
+function loadRecentParts(): string[] {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return [];
+    const raw = window.localStorage.getItem(RECENT_PARTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 function loadAutoInspector(): boolean {
   try {
@@ -38,8 +51,11 @@ export interface TidyPreviewState {
 interface UiStoreState {
   isShelfOpen: boolean;
   shelfCategory: PartCategory | 'all';
+  shelfSubcategory: string;
   shelfQuery: string;
   shelfFavoritesOnly: boolean;
+  shelfRecentOnly: boolean;
+  recentPartIds: string[];
   isInspectorOpen: boolean;
   inspectorTab: 'inspector' | 'checker';
   autoOpenInspectorOnSelect: boolean;
@@ -60,8 +76,11 @@ interface UiStoreState {
   setShelfOpen: (open: boolean) => void;
   toggleShelf: () => void;
   setShelfCategory: (cat: PartCategory | 'all') => void;
+  setShelfSubcategory: (sub: string) => void;
   setShelfQuery: (query: string) => void;
   setShelfFavoritesOnly: (favOnly: boolean) => void;
+  setShelfRecentOnly: (recentOnly: boolean) => void;
+  recordRecentPart: (partId: string) => void;
   setInspectorOpen: (open: boolean) => void;
   toggleInspector: () => void;
   setInspectorTab: (tab: 'inspector' | 'checker') => void;
@@ -89,8 +108,11 @@ const TIMEBASE_STEPS: ScopeTimebaseMs[] = [10, 25, 50, 100];
 export const useUiStore = create<UiStoreState>((set) => ({
   isShelfOpen: false,
   shelfCategory: 'all',
+  shelfSubcategory: 'all',
   shelfQuery: '',
   shelfFavoritesOnly: false,
+  shelfRecentOnly: false,
+  recentPartIds: loadRecentParts(),
   isInspectorOpen: false,
   inspectorTab: 'inspector',
   autoOpenInspectorOnSelect: loadAutoInspector(),
@@ -110,9 +132,33 @@ export const useUiStore = create<UiStoreState>((set) => ({
 
   setShelfOpen: (isShelfOpen) => set({ isShelfOpen }),
   toggleShelf: () => set((s) => ({ isShelfOpen: !s.isShelfOpen })),
-  setShelfCategory: (shelfCategory) => set({ shelfCategory, isShelfOpen: true, shelfFavoritesOnly: false }),
+  setShelfCategory: (shelfCategory) =>
+    set({
+      shelfCategory,
+      shelfSubcategory: 'all',
+      isShelfOpen: true,
+      shelfFavoritesOnly: false,
+      shelfRecentOnly: false,
+    }),
+  setShelfSubcategory: (shelfSubcategory) =>
+    set({ shelfSubcategory, isShelfOpen: true, shelfFavoritesOnly: false, shelfRecentOnly: false }),
   setShelfQuery: (shelfQuery) => set({ shelfQuery }),
-  setShelfFavoritesOnly: (shelfFavoritesOnly) => set({ shelfFavoritesOnly }),
+  setShelfFavoritesOnly: (shelfFavoritesOnly) =>
+    set({ shelfFavoritesOnly, shelfRecentOnly: false }),
+  setShelfRecentOnly: (shelfRecentOnly) =>
+    set({ shelfRecentOnly, shelfFavoritesOnly: false }),
+  recordRecentPart: (partId) =>
+    set((s) => {
+      const next = [partId, ...s.recentPartIds.filter((id) => id !== partId)].slice(0, 20);
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          window.localStorage.setItem(RECENT_PARTS_STORAGE_KEY, JSON.stringify(next));
+        }
+      } catch {
+        // ignore storage errors
+      }
+      return { recentPartIds: next };
+    }),
   setInspectorOpen: (isInspectorOpen) => set({ isInspectorOpen }),
   toggleInspector: () => set((s) => ({ isInspectorOpen: !s.isInspectorOpen })),
   setInspectorTab: (inspectorTab) => set({ inspectorTab }),

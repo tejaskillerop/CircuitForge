@@ -8,14 +8,29 @@ import {
   Cloud,
   Crosshair,
   ExternalLink,
+  Gamepad2,
+  Hammer,
   KeyRound,
   Lightbulb,
+  MessageSquare,
+  Mic,
+  MicOff,
+  PhoneCall,
+  PhoneOff,
   Send,
   Settings,
+  SlidersHorizontal,
   Sparkles,
+  Volume2,
+  VolumeX,
   Wrench,
   X,
 } from 'lucide-react';
+import { sparkyLiveCall } from '@/mentor/liveCallManager';
+import { useSparkyLiveStore } from '@/state/useSparkyLiveStore';
+import { sparkyVoice, SparkyQuietMode } from '@/mentor/voiceEngine';
+import { useSparkyVoice } from '@/mentor/voiceReact';
+import { SparkyBuilderView } from './SparkyBuilderView';
 import {
   analyzeMentorContext,
   buildAutoTeachReply,
@@ -111,6 +126,50 @@ function renderFormattedText(text: string): React.ReactNode {
   });
 }
 
+const CallAndGameButtons: React.FC = () => {
+  const callState = useSparkyLiveStore((s) => s.callState);
+  const toggleMenu = useSparkyLiveStore((s) => s.toggleMenu);
+  const menuOpen = useSparkyLiveStore((s) => s.menuOpen);
+  const startGame = useSparkyLiveStore((s) => s.startGame);
+
+  return (
+    <>
+      <GlassPillButton
+        active={callState !== 'idle'}
+        data-testid="drawer-call-sparky-btn"
+        onClick={() => {
+          if (callState === 'idle') sparkyLiveCall.startCall();
+          else sparkyLiveCall.endCall();
+        }}
+        title={callState === 'idle' ? 'Start hands-free live voice call' : 'End live call'}
+        className="px-2.5 py-1 text-[11px]"
+      >
+        {callState === 'idle' ? (
+          <PhoneCall className="h-3.5 w-3.5 text-emerald-400" />
+        ) : (
+          <PhoneOff className="h-3.5 w-3.5 text-rose-400" />
+        )}
+        <span>{callState === 'idle' ? 'Call Sparky' : 'End Call'}</span>
+      </GlassPillButton>
+
+      <GlassCircleButton
+        label="Play Sparky Mini-Games"
+        onClick={() => startGame('resistor-quiz')}
+      >
+        <Gamepad2 className="h-4 w-4 text-orange-400" />
+      </GlassCircleButton>
+
+      <GlassCircleButton
+        label="Sparky 3D Character & Call Menu"
+        active={menuOpen}
+        onClick={toggleMenu}
+      >
+        <SlidersHorizontal className="h-4 w-4" />
+      </GlassCircleButton>
+    </>
+  );
+};
+
 export const MentorChatDrawer: React.FC = () => {
   const isOpen = useSimulationStore((s) => s.isMentorOpen);
   const setOpen = useSimulationStore((s) => s.setMentorOpen);
@@ -119,12 +178,18 @@ export const MentorChatDrawer: React.FC = () => {
   const parts = useCircuitStore((s) => s.parts);
   const setProfileOpen = useBadgeStore((s) => s.setProfileOpen);
   const level = useBadgeStore((s) => s.level);
+  const voice = useSparkyVoice();
+  const reducedMotion = useReducedMotion();
 
   const [settings, setSettings] = useState<MentorAISettings>(() => loadMentorSettings());
+  const [agentMode, setAgentMode] = useState<'chat' | 'builder'>('chat');
   const [showSettings, setShowSettings] = useState(false);
   const [showAdvancedKeySettings, setShowAdvancedKeySettings] = useState(false);
   const [input, setInput] = useState('');
   const [isThinking, setIsThinking] = useState(false);
+  const agentModeRef = useRef<'chat' | 'builder'>('chat');
+  agentModeRef.current = agentMode;
+  const autoSendTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
@@ -151,7 +216,7 @@ export const MentorChatDrawer: React.FC = () => {
       const added = snapshot.parts.filter((p) => !prevIds.includes(p.instanceId));
       prevPartIdsRef.current = currentIds;
 
-      if (added.length === 1 && currentIds.length === prevIds.length + 1) {
+      if (added.length === 1 && currentIds.length === prevIds.length + 1 && agentModeRef.current === 'chat') {
         const part = added[0];
         const autoReply = buildAutoTeachReply(part.partId, part.instanceId);
         if (autoReply) {
@@ -189,6 +254,13 @@ export const MentorChatDrawer: React.FC = () => {
   const askSparky = async (question: string) => {
     const trimmed = question.trim();
     if (!trimmed || isThinking) return;
+    if (autoSendTimerRef.current) {
+      clearTimeout(autoSendTimerRef.current);
+      autoSendTimerRef.current = null;
+    }
+    if (sparkyVoice.isMicOpen()) {
+      sparkyVoice.stopListening();
+    }
 
     const history: ChatTurn[] = messages
       .filter((m) => m.id !== 'welcome' && !m.reply?.errorCode)
@@ -214,6 +286,11 @@ export const MentorChatDrawer: React.FC = () => {
     setMessages((prev) => [...prev.slice(-24), userMsg, placeholderMsg]);
     setInput('');
     setIsThinking(true);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('circuitforge:sparky-signal', { detail: { type: 'thinking-start' } })
+      );
+    }
 
     try {
       const analysis = analyzeMentorContext();
@@ -241,9 +318,42 @@ export const MentorChatDrawer: React.FC = () => {
             : m
         )
       );
+
+      sparkyVoice.speak(reply.text, { category: 'reply', interrupt: true });
     } finally {
       setIsThinking(false);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('circuitforge:sparky-signal', { detail: { type: 'thinking-end' } })
+        );
+      }
     }
+  };
+
+  const handleToggleMic = () => {
+    if (autoSendTimerRef.current) {
+      clearTimeout(autoSendTimerRef.current);
+      autoSendTimerRef.current = null;
+    }
+    if (voice.isMicOpen) {
+      sparkyVoice.stopListening();
+      return;
+    }
+    sparkyVoice.startListening({
+      onTranscript: (transcript) => {
+        setInput(transcript);
+        if (sparkyVoice.getSettings().autoSendAfterPause && transcript.trim()) {
+          if (autoSendTimerRef.current) clearTimeout(autoSendTimerRef.current);
+          autoSendTimerRef.current = setTimeout(() => {
+            sparkyVoice.stopListening();
+            void askSparky(transcript);
+          }, 1300);
+        }
+      },
+      onError: () => {
+        sparkyVoice.stopListening();
+      },
+    });
   };
 
   if (!isOpen) return null;
@@ -299,6 +409,8 @@ export const MentorChatDrawer: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1.5">
+            <CallAndGameButtons />
+
             <GlassPillButton
               onClick={() => setProfileOpen(true)}
               title="Open Student Badges & Profile"
@@ -307,6 +419,18 @@ export const MentorChatDrawer: React.FC = () => {
               <Award className="h-3.5 w-3.5 text-orange-500" />
               <span>{level}</span>
             </GlassPillButton>
+
+            <GlassCircleButton
+              label={voice.settings.muted ? 'Unmute Sparky voice' : 'Mute Sparky voice'}
+              active={voice.settings.muted}
+              onClick={() => sparkyVoice.setMuted(!voice.settings.muted)}
+            >
+              {voice.settings.muted ? (
+                <VolumeX className="h-4 w-4 text-rose-500" />
+              ) : (
+                <Volume2 className="h-4 w-4" />
+              )}
+            </GlassCircleButton>
 
             <GlassCircleButton
               label="Mentor AI settings"
@@ -328,9 +452,177 @@ export const MentorChatDrawer: React.FC = () => {
           </div>
         </div>
 
-        {/* Settings Panel (Cloud by default; BYOK hidden behind Advanced link) */}
+        {/* Agent Mode Toggle: Chat | Builder */}
+        <div
+          role="tablist"
+          aria-label="Sparky mode"
+          className="mb-2 grid grid-cols-2 gap-1 rounded-full border border-white/30 bg-white/25 p-1 dark:bg-black/25"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={agentMode === 'chat'}
+            onClick={() => setAgentMode('chat')}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-full py-1 text-[11px] font-semibold transition ${
+              agentMode === 'chat'
+                ? 'glass-accent-btn'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <MessageSquare className="h-3 w-3" />
+            <span>Chat</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={agentMode === 'builder'}
+            onClick={() => setAgentMode('builder')}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-full py-1 text-[11px] font-semibold transition ${
+              agentMode === 'builder'
+                ? 'glass-accent-btn'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Hammer className="h-3 w-3" />
+            <span>Builder</span>
+          </button>
+        </div>
+
+        {/* Live Accessible Captions Bar */}
+        {voice.settings.captionsEnabled && voice.caption && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-2 flex items-center justify-between gap-2 rounded-2xl border border-teal-500/35 bg-teal-500/10 px-3 py-1.5 text-[11px] text-[var(--text-primary)]"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              {voice.isSpeaking && !reducedMotion && (
+                <span className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-orange-500" />
+              )}
+              <span className="truncate font-medium">
+                {voice.isSpeaking ? 'Speaking: ' : 'Caption: '}
+                {voice.caption}
+              </span>
+            </div>
+            {voice.isSpeaking && (
+              <button
+                type="button"
+                onClick={() => sparkyVoice.stopSpeaking('esc')}
+                className="shrink-0 rounded-full border border-white/30 px-2 py-0.5 text-[10px] font-semibold hover:bg-white/20"
+              >
+                Stop (Esc)
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Settings Panel (Cloud & Voice by default; BYOK hidden behind Advanced link) */}
         {showSettings && (
           <div className="glass-scroll mb-2.5 max-h-[270px] space-y-2.5 overflow-y-auto rounded-2xl border border-white/35 bg-white/45 p-3 text-xs dark:bg-slate-900/80">
+            {/* Voice & Quiet Mode */}
+            <div className="space-y-2 border-b border-white/25 pb-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-[var(--text-primary)]">
+                  Sparky Voice &amp; Quiet Mode
+                </span>
+                <span className="text-[10px] text-[var(--text-secondary)]">
+                  Esc stops speech
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1" role="group" aria-label="Sparky Quiet Mode">
+                {(
+                  [
+                    { id: 'off', label: 'Off' },
+                    { id: 'important', label: 'Important only' },
+                    { id: 'chatty', label: 'Chatty' },
+                  ] as Array<{ id: SparkyQuietMode; label: string }>
+                ).map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => sparkyVoice.setQuietMode(mode.id)}
+                    className={`rounded-full px-2 py-1 text-[10px] font-medium transition ${
+                      voice.settings.quietMode === mode.id
+                        ? 'glass-accent-btn'
+                        : 'glass-btn'
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+
+              {voice.ttsSupported ? (
+                <div className="space-y-1.5">
+                  <select
+                    aria-label="Sparky voice selection"
+                    value={voice.settings.voiceURI}
+                    onChange={(e) => sparkyVoice.updateSettings({ voiceURI: e.target.value })}
+                    className="glass-focus w-full rounded-xl border border-white/40 bg-white/65 px-2.5 py-1 text-[11px] text-slate-900 dark:bg-slate-800 dark:text-white"
+                  >
+                    <option value="">Natural English (Auto Best)</option>
+                    {voice.voices.map((v) => (
+                      <option key={v.voiceURI} value={v.voiceURI}>
+                        {v.name} ({v.lang})
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-[var(--text-secondary)]">Speed</span>
+                    <div className="flex gap-1">
+                      {[0.85, 1.0, 1.15, 1.3].map((spd) => (
+                        <button
+                          key={spd}
+                          type="button"
+                          onClick={() => sparkyVoice.updateSettings({ rate: spd })}
+                          className={`rounded-full px-2 py-0.5 font-mono text-[10px] ${
+                            Math.abs(voice.settings.rate - spd) < 0.03
+                              ? 'glass-accent-btn'
+                              : 'glass-btn'
+                          }`}
+                        >
+                          {spd}x
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[10px] text-[var(--text-secondary)]">
+                  Spoken speech playback is not supported in this browser; captions &amp; text chat work normally.
+                </p>
+              )}
+
+              <div className="flex flex-wrap gap-3 text-[11px] text-[var(--text-secondary)]">
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={voice.settings.captionsEnabled}
+                    onChange={(e) =>
+                      sparkyVoice.updateSettings({ captionsEnabled: e.target.checked })
+                    }
+                    className="accent-orange-500"
+                  />
+                  <span>Live captions</span>
+                </label>
+
+                {voice.micSupported && (
+                  <label className="inline-flex cursor-pointer items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={voice.settings.autoSendAfterPause}
+                      onChange={(e) =>
+                        sparkyVoice.updateSettings({ autoSendAfterPause: e.target.checked })
+                      }
+                      className="accent-orange-500"
+                    />
+                    <span>Auto-send after pause</span>
+                  </label>
+                )}
+              </div>
+            </div>
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-start gap-2">
                 <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-teal-500" />
@@ -459,8 +751,12 @@ export const MentorChatDrawer: React.FC = () => {
           </div>
         )}
 
-        {/* Messages */}
-        <div ref={scrollRef} className="glass-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
+        {agentMode === 'builder' ? (
+          <SparkyBuilderView />
+        ) : (
+          <>
+            {/* Messages */}
+            <div ref={scrollRef} className="glass-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
           {messages.map((msg) => {
             const isUser = msg.role === 'user';
             const isCustomKeyErr =
@@ -605,10 +901,28 @@ export const MentorChatDrawer: React.FC = () => {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask Sparky anything about your circuit..."
+            placeholder={
+              voice.isMicOpen
+                ? 'Listening... speak your circuit question'
+                : 'Ask Sparky anything about your circuit...'
+            }
             aria-label="Ask Sparky mentor"
             className="glass-focus min-w-0 flex-1 rounded-full border border-white/40 bg-white/30 px-3.5 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
           />
+          {voice.micSupported && (
+            <GlassCircleButton
+              type="button"
+              active={voice.isMicOpen}
+              label={voice.isMicOpen ? 'Stop voice input' : 'Talk to Sparky (Mic)'}
+              onClick={handleToggleMic}
+            >
+              {voice.isMicOpen ? (
+                <MicOff className="h-3.5 w-3.5 text-white" />
+              ) : (
+                <Mic className="h-3.5 w-3.5" />
+              )}
+            </GlassCircleButton>
+          )}
           <GlassCircleButton
             type="submit"
             active
@@ -618,6 +932,13 @@ export const MentorChatDrawer: React.FC = () => {
             <Send className="h-3.5 w-3.5" />
           </GlassCircleButton>
         </form>
+        {!voice.micSupported && (
+          <p className="mt-1 text-center text-[10px] text-[var(--text-muted)]">
+            Microphone input is unavailable in this browser (no Web Speech Recognition API); type to chat anytime.
+          </p>
+        )}
+          </>
+        )}
       </GlassPanel>
     </div>
   );

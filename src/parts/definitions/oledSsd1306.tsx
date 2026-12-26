@@ -83,23 +83,37 @@ export const oledSsd1306Part: PartDefinition<OledProps> = {
     const lbls = ['GND', 'VCC', 'SCL', 'SDA'];
     return (
       <g>
-        <rect x="6" y="4" width="118" height="102" rx="8" fill="#1e3a8a" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" />
-        <rect x="25" y="1" width="80" height="10" rx="3" fill="#0f172a" />
+        {/* Matte Navy PCB with thick dark ink outline & 4 corner screw holes */}
+        <rect x="6" y="4" width="118" height="102" rx="5" fill="#172554" stroke="#0b0e14" strokeWidth="2.4" />
+        {[[13, 11], [117, 11], [13, 99], [117, 99]].map(([mx, my], i) => (
+          <g key={i}>
+            <circle cx={mx} cy={my} r="4" fill="#d97706" stroke="#0b0e14" strokeWidth="1.2" />
+            <circle cx={mx} cy={my} r="2" fill="#0f172a" />
+          </g>
+        ))}
+
+        {/* 4-Pin Top Header Block */}
+        <rect x="26" y="0" width="78" height="10" rx="2" fill="#11151c" stroke="#0b0e14" strokeWidth="1.6" />
         {lbls.map((l, i) => (
-          <text key={l} x={35 + i * 20} y="20" textAnchor="middle" fill={l === 'GND' ? '#2dd4bf' : l === 'VCC' ? '#fb923c' : '#e2e8f0'} fontSize="5.6" fontFamily="JetBrains Mono, monospace">
+          <text key={l} x={35 + i * 20} y="19" textAnchor="middle" fill={l === 'GND' ? '#2dd4bf' : l === 'VCC' ? '#fb923c' : '#e2e8f0'} fontSize="5.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">
             {l}
           </text>
         ))}
-        {/* Black Glass OLED Active Screen */}
-        <rect x="14" y="25" width="102" height="72" rx="4" fill="#020617" stroke="#475569" strokeWidth="1.2" />
-        <rect x="18" y="29" width="94" height="14" rx="2" fill={on ? '#facc15' : '#1e293b'} fillOpacity={on ? 0.25 : 0.4} />
-        <text x="65" y="39" textAnchor="middle" fill={on ? '#fde047' : '#475569'} fontSize="7" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+
+        {/* Smoked Black OLED Glass Module + Orange FPC Flex Tail */}
+        <rect x="14" y="23" width="102" height="71" rx="3" fill="#090d16" stroke="#0b0e14" strokeWidth="2" />
+        <rect x="18" y="27" width="94" height="63" rx="2" fill="#020617" stroke="#334155" strokeWidth="1" />
+        <rect x="38" y="94" width="54" height="9" rx="1.5" fill="#d97706" stroke="#0b0e14" strokeWidth="1.2" />
+
+        {/* Dual-Color OLED Active Area (Yellow Top + Cyan Waveform/Text) */}
+        <rect x="20" y="29" width="90" height="13" rx="1.5" fill={on ? '#facc15' : '#1e293b'} fillOpacity={on ? 0.22 : 0.35} />
+        <text x="65" y="38.5" textAnchor="middle" fill={on ? '#fde047' : '#475569'} fontSize="6.8" fontWeight="800" fontFamily="JetBrains Mono, monospace">
           CIRCUITFORGE
         </text>
-        <text x="65" y="64" textAnchor="middle" fill={on ? '#38bdf8' : '#334155'} fontSize="8.2" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        <text x="65" y="61" textAnchor="middle" fill={on ? '#38bdf8' : '#334155'} fontSize="8" fontWeight="700" fontFamily="JetBrains Mono, monospace">
           {String(instance.props.textLine ?? 'OLED 128x64 OK').slice(0, 14)}
         </text>
-        <path d="M 24 84 L 40 84 L 48 74 L 58 88 L 68 78 L 80 84 L 104 84" fill="none" stroke={on ? '#38bdf8' : '#1e293b'} strokeWidth="1.6" />
+        <path d="M 24 81 L 40 81 L 48 72 L 58 84 L 68 75 L 80 81 L 104 81" fill="none" stroke={on ? '#38bdf8' : '#1e293b'} strokeWidth="1.6" />
       </g>
     );
   },

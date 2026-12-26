@@ -119,27 +119,36 @@ export const sevenSegmentPart: PartDefinition<SevenSegmentProps> = {
     };
     return (
       <g>
-        <rect x="8" y="8" width="94" height="94" rx="10" fill="#18181b" stroke="rgba(255,255,255,0.4)" strokeWidth="1.2" />
-        {/* Segment Bars */}
-        <polygon points="36,22 72,22 68,28 40,28" fill={segColor('a')} />
-        <polygon points="73,24 77,28 74,50 68,47 70,29" fill={segColor('b')} />
-        <polygon points="69,56 75,53 71,79 66,83 64,77" fill={segColor('c')} />
-        <polygon points="32,80 65,80 61,86 35,86" fill={segColor('d')} />
-        <polygon points="29,56 35,59 32,78 26,82 28,58" fill={segColor('e')} />
-        <polygon points="34,24 39,28 36,48 30,50 32,27" fill={segColor('f')} />
-        <polygon points="36,51 67,51 63,56 38,56" fill={segColor('g')} />
-        <circle cx="82" cy="82" r="4" fill={segColor('dp')} />
+        {/* Top & Bottom 2.54mm DIP Pin Headers */}
+        {[15, 35, 55, 75, 95].map((x) => (
+          <g key={x}>
+            <rect x={x - 3} y="0" width="6" height="10" rx="1" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1.2" />
+            <rect x={x - 3} y="100" width="6" height="10" rx="1" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1.2" />
+          </g>
+        ))}
+        {/* Matte Grey Plastic 5161AS Bezel & Charcoal Faceplate */}
+        <rect x="7" y="7" width="96" height="96" rx="5" fill="#334155" stroke="#0b0e14" strokeWidth="2.4" />
+        <rect x="12" y="12" width="86" height="86" rx="3" fill="#181b20" stroke="#0b0e14" strokeWidth="1.6" />
+        {/* Segment Bars with Dark Recessed Edge */}
+        <polygon points="36,22 72,22 68,28 40,28" fill={segColor('a')} stroke="#090d16" strokeWidth="1" />
+        <polygon points="73,24 77,28 74,50 68,47 70,29" fill={segColor('b')} stroke="#090d16" strokeWidth="1" />
+        <polygon points="69,56 75,53 71,79 66,83 64,77" fill={segColor('c')} stroke="#090d16" strokeWidth="1" />
+        <polygon points="32,80 65,80 61,86 35,86" fill={segColor('d')} stroke="#090d16" strokeWidth="1" />
+        <polygon points="29,56 35,59 32,78 26,82 28,58" fill={segColor('e')} stroke="#090d16" strokeWidth="1" />
+        <polygon points="34,24 39,28 36,48 30,50 32,27" fill={segColor('f')} stroke="#090d16" strokeWidth="1" />
+        <polygon points="36,51 67,51 63,56 38,56" fill={segColor('g')} stroke="#090d16" strokeWidth="1" />
+        <circle cx="82" cy="82" r="4" fill={segColor('dp')} stroke="#090d16" strokeWidth="1" />
         {/* Pin Labels */}
-        <text x="15" y="18" textAnchor="middle" fill="#cbd5e1" fontSize="5.5" fontFamily="JetBrains Mono, monospace">G</text>
-        <text x="35" y="18" textAnchor="middle" fill="#cbd5e1" fontSize="5.5" fontFamily="JetBrains Mono, monospace">F</text>
-        <text x="55" y="18" textAnchor="middle" fill="#2dd4bf" fontSize="5.5" fontFamily="JetBrains Mono, monospace">COM</text>
-        <text x="75" y="18" textAnchor="middle" fill="#cbd5e1" fontSize="5.5" fontFamily="JetBrains Mono, monospace">A</text>
-        <text x="95" y="18" textAnchor="middle" fill="#cbd5e1" fontSize="5.5" fontFamily="JetBrains Mono, monospace">B</text>
-        <text x="15" y="99" textAnchor="middle" fill="#cbd5e1" fontSize="5.5" fontFamily="JetBrains Mono, monospace">E</text>
-        <text x="35" y="99" textAnchor="middle" fill="#cbd5e1" fontSize="5.5" fontFamily="JetBrains Mono, monospace">D</text>
-        <text x="55" y="99" textAnchor="middle" fill="#2dd4bf" fontSize="5.5" fontFamily="JetBrains Mono, monospace">COM</text>
-        <text x="75" y="99" textAnchor="middle" fill="#cbd5e1" fontSize="5.5" fontFamily="JetBrains Mono, monospace">C</text>
-        <text x="95" y="99" textAnchor="middle" fill="#cbd5e1" fontSize="5.5" fontFamily="JetBrains Mono, monospace">DP</text>
+        <text x="15" y="19" textAnchor="middle" fill="#cbd5e1" fontSize="5.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">G</text>
+        <text x="35" y="19" textAnchor="middle" fill="#cbd5e1" fontSize="5.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">F</text>
+        <text x="55" y="19" textAnchor="middle" fill="#2dd4bf" fontSize="5.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">COM</text>
+        <text x="75" y="19" textAnchor="middle" fill="#cbd5e1" fontSize="5.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">A</text>
+        <text x="95" y="19" textAnchor="middle" fill="#cbd5e1" fontSize="5.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">B</text>
+        <text x="15" y="96" textAnchor="middle" fill="#cbd5e1" fontSize="5.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">E</text>
+        <text x="35" y="96" textAnchor="middle" fill="#cbd5e1" fontSize="5.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">D</text>
+        <text x="55" y="96" textAnchor="middle" fill="#2dd4bf" fontSize="5.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">COM</text>
+        <text x="75" y="96" textAnchor="middle" fill="#cbd5e1" fontSize="5.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">C</text>
+        <text x="95" y="96" textAnchor="middle" fill="#cbd5e1" fontSize="5.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">DP</text>
       </g>
     );
   },

@@ -125,22 +125,32 @@ export const npnTransistorPart: PartDefinition<NpnTransistorProps> = {
     const conducting = isRunning && ic > 0.0005;
     return (
       <g>
-        <line x1="20" y1="45" x2="20" y2="70" stroke="#cbd5e1" strokeWidth="2.6" strokeLinecap="round" />
-        <line x1="35" y1="45" x2="35" y2="70" stroke="#ff7a3d" strokeWidth="2.6" strokeLinecap="round" />
-        <line x1="50" y1="45" x2="50" y2="70" stroke="#cbd5e1" strokeWidth="2.6" strokeLinecap="round" />
+        {/* Splayed Tinned Copper TO-92 Leads */}
+        <line x1="20" y1="42" x2="20" y2="70" stroke="#0b0e14" strokeWidth="4.8" strokeLinecap="round" />
+        <line x1="20" y1="42" x2="20" y2="70" stroke="#cbd5e1" strokeWidth="2.2" strokeLinecap="round" />
+        <line x1="35" y1="42" x2="35" y2="70" stroke="#0b0e14" strokeWidth="4.8" strokeLinecap="round" />
+        <line x1="35" y1="42" x2="35" y2="70" stroke="#f97316" strokeWidth="2.2" strokeLinecap="round" />
+        <line x1="50" y1="42" x2="50" y2="70" stroke="#0b0e14" strokeWidth="4.8" strokeLinecap="round" />
+        <line x1="50" y1="42" x2="50" y2="70" stroke="#cbd5e1" strokeWidth="2.2" strokeLinecap="round" />
+
+        {/* Matte TO-92 D-Cylinder Back Curve + Flat Front Epoxy Face */}
         <path
-          d="M 15 44 L 15 26 A 20 20 0 0 1 55 26 L 55 44 Z"
-          fill="#18181b"
-          stroke={conducting ? '#ff7a3d' : 'rgba(255,255,255,0.45)'}
-          strokeWidth="1.3"
+          d="M 13 44 L 13 24 A 22 18 0 0 1 57 24 L 57 44 Z"
+          fill="#181b20"
+          stroke={conducting ? '#ff7a3d' : '#0b0e14'}
+          strokeWidth="2.4"
+          strokeLinejoin="round"
         />
-        <rect x="20" y="34" width="30" height="5" rx="2" fill="rgba(255,255,255,0.16)" />
-        <text x="35" y="29" textAnchor="middle" fill="#e2e8f0" fontSize="7.4" fontWeight="600" fontFamily="JetBrains Mono, monospace">
+        <rect x="17" y="16" width="36" height="25" rx="2" fill="#272c35" stroke="#0b0e14" strokeWidth="1.3" />
+        <text x="35" y="27" textAnchor="middle" fill="#f8fafc" fontSize="6.8" fontWeight="800" fontFamily="JetBrains Mono, monospace">
           PN2222A
         </text>
-        <text x="20" y="61" textAnchor="middle" fill="#5eead4" fontSize="7.5" fontWeight="700">1 E</text>
-        <text x="35" y="61" textAnchor="middle" fill="#ff7a3d" fontSize="7.5" fontWeight="700">2 B</text>
-        <text x="50" y="61" textAnchor="middle" fill="#cbd5e1" fontSize="7.5" fontWeight="700">3 C</text>
+        <text x="35" y="36" textAnchor="middle" fill="#94a3b8" fontSize="5.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+          NPN TO-92
+        </text>
+        <text x="20" y="61" textAnchor="middle" fill="#5eead4" fontSize="7" fontWeight="800">E</text>
+        <text x="35" y="61" textAnchor="middle" fill="#ff7a3d" fontSize="7" fontWeight="800">B</text>
+        <text x="50" y="61" textAnchor="middle" fill="#cbd5e1" fontSize="7" fontWeight="800">C</text>
       </g>
     );
   },

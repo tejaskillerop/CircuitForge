@@ -138,29 +138,40 @@ export const relayPart: PartDefinition<RelayProps> = {
     const energized = isRunning && vCoil >= rated * 0.72;
     return (
       <g>
-        <line x1="0" y1="20" x2="14" y2="20" stroke="#fb923c" strokeWidth="2.8" strokeLinecap="round" />
-        <line x1="0" y1="70" x2="14" y2="70" stroke="#94a3b8" strokeWidth="2.8" strokeLinecap="round" />
-        <line x1="96" y1="20" x2="110" y2="20" stroke="#cbd5e1" strokeWidth="2.8" strokeLinecap="round" />
-        <line x1="96" y1="45" x2="110" y2="45" stroke="#ff7a3d" strokeWidth="2.8" strokeLinecap="round" />
-        <line x1="96" y1="70" x2="110" y2="70" stroke="#cbd5e1" strokeWidth="2.8" strokeLinecap="round" />
+        {[20, 70].map((y) => (
+          <g key={`l-${y}`}>
+            <line x1="0" y1={y} x2="14" y2={y} stroke="#0b0e14" strokeWidth="5" strokeLinecap="round" />
+            <line x1="0" y1={y} x2="14" y2={y} stroke={y === 20 ? '#fb923c' : '#94a3b8'} strokeWidth="2.4" strokeLinecap="round" />
+          </g>
+        ))}
+        {[20, 45, 70].map((y) => (
+          <g key={`r-${y}`}>
+            <line x1="96" y1={y} x2="110" y2={y} stroke="#0b0e14" strokeWidth="5" strokeLinecap="round" />
+            <line x1="96" y1={y} x2="110" y2={y} stroke={y === 45 ? '#ff7a3d' : '#cbd5e1'} strokeWidth="2.4" strokeLinecap="round" />
+          </g>
+        ))}
 
-        <rect x="13" y="6" width="84" height="78" rx="9" fill="#0284c7" stroke="rgba(255,255,255,0.5)" strokeWidth="1.2" />
-        <rect x="17" y="9" width="76" height="8" rx="3" fill="rgba(255,255,255,0.18)" />
-        {/* Internal coil & armature schematic graphic */}
-        <path d="M 27 28 Q 34 36 27 45 Q 34 54 27 62" fill="none" stroke="#fed7aa" strokeWidth="2" />
-        <line x1="86" y1="45" x2="64" y2={energized ? 25 : 64} stroke={energized ? '#ff7a3d' : '#e2e8f0'} strokeWidth="2.5" strokeLinecap="round" />
-        <circle cx="86" cy="45" r="3" fill="#ff7a3d" />
-        <circle cx="64" cy="23" r="2.8" fill="#cbd5e1" />
-        <circle cx="64" cy="66" r="2.8" fill="#cbd5e1" />
+        {/* Songle SRD Cobalt-Blue Molded Block */}
+        <rect x="13" y="6" width="84" height="78" rx="4" fill="#0369a1" stroke="#0b0e14" strokeWidth="2.4" />
+        <rect x="17" y="10" width="76" height="70" rx="2" fill="#0284c7" stroke="#0c4a6e" strokeWidth="1" />
+        {/* Printed Coil + Armature Diagram */}
+        <path d="M 27 28 Q 34 36 27 45 Q 34 54 27 62" fill="none" stroke="#fde047" strokeWidth="2.2" strokeLinecap="round" />
+        <line x1="86" y1="45" x2="64" y2={energized ? 25 : 64} stroke={energized ? '#ff7a3d' : '#f8fafc'} strokeWidth="2.8" strokeLinecap="round" />
+        <circle cx="86" cy="45" r="3" fill="#ff7a3d" stroke="#0b0e14" strokeWidth="1" />
+        <circle cx="64" cy="23" r="2.8" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1" />
+        <circle cx="64" cy="66" r="2.8" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1" />
 
-        <text x="53" y="42" textAnchor="middle" fill="#e0f2fe" fontSize="7" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-          SRD-{instance.props.coilVoltage}V
+        <text x="53" y="40" textAnchor="middle" fill="#ffffff" fontSize="6.8" fontWeight="800" fontFamily="JetBrains Mono, monospace">
+          SRD-{instance.props.coilVoltage}VDC
         </text>
-        <text x="22" y="23" fill="#fed7aa" fontSize="6" fontWeight="700">A1</text>
-        <text x="22" y="73" fill="#cbd5e1" fontSize="6" fontWeight="700">A2</text>
-        <text x="93" y="23" textAnchor="end" fill="#e0f2fe" fontSize="6" fontWeight="700">NO</text>
-        <text x="93" y="48" textAnchor="end" fill="#fed7aa" fontSize="6" fontWeight="700">COM</text>
-        <text x="93" y="73" textAnchor="end" fill="#e0f2fe" fontSize="6" fontWeight="700">NC</text>
+        <text x="53" y="50" textAnchor="middle" fill="#bae6fd" fontSize="5.2" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+          10A 250VAC
+        </text>
+        <text x="20" y="22" fill="#fde047" fontSize="5.8" fontWeight="800">A1</text>
+        <text x="20" y="72" fill="#cbd5e1" fontSize="5.8" fontWeight="800">A2</text>
+        <text x="92" y="22" textAnchor="end" fill="#ffffff" fontSize="5.8" fontWeight="800">NO</text>
+        <text x="92" y="47" textAnchor="end" fill="#fed7aa" fontSize="5.8" fontWeight="800">COM</text>
+        <text x="92" y="72" textAnchor="end" fill="#ffffff" fontSize="5.8" fontWeight="800">NC</text>
       </g>
     );
   },

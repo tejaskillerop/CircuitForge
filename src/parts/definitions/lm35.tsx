@@ -149,25 +149,27 @@ export const lm35Part: PartDefinition<Lm35Props> = {
   ],
   renderSvg: ({ instance }) => (
     <g>
-      <line x1="20" y1="50" x2="20" y2="75" stroke="#f97316" strokeWidth="2.8" strokeLinecap="round" />
-      <line x1="40" y1="50" x2="40" y2="75" stroke="#38bdf8" strokeWidth="2.8" strokeLinecap="round" />
-      <line x1="60" y1="50" x2="60" y2="75" stroke="#94a3b8" strokeWidth="2.8" strokeLinecap="round" />
-      <path
-        d="M 16 49 L 16 26 A 24 24 0 0 1 64 26 L 64 49 Z"
-        fill="#18181b"
-        stroke="rgba(255,255,255,0.45)"
-        strokeWidth="1.2"
-      />
-      <rect x="23" y="37" width="34" height="5" rx="2" fill="rgba(255,255,255,0.16)" />
-      <text x="40" y="25" textAnchor="middle" fill="#f8fafc" fontSize="8.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+      {[
+        { x: 20, c: '#f97316' },
+        { x: 40, c: '#38bdf8' },
+        { x: 60, c: '#94a3b8' },
+      ].map((p) => (
+        <g key={p.x}>
+          <line x1={p.x} y1="48" x2={p.x} y2="75" stroke="#0b0e14" strokeWidth="5" strokeLinecap="round" />
+          <line x1={p.x} y1="48" x2={p.x} y2="75" stroke={p.c} strokeWidth="2.4" strokeLinecap="round" />
+        </g>
+      ))}
+      <path d="M 14 49 L 14 25 A 26 20 0 0 1 66 25 L 66 49 Z" fill="#181b20" stroke="#0b0e14" strokeWidth="2.4" />
+      <rect x="19" y="16" width="42" height="29" rx="2" fill="#272c35" stroke="#0b0e14" strokeWidth="1.2" />
+      <text x="40" y="28" textAnchor="middle" fill="#f8fafc" fontSize="8" fontWeight="800" fontFamily="JetBrains Mono, monospace">
         LM35DZ
       </text>
-      <text x="40" y="34" textAnchor="middle" fill="#fdba74" fontSize="7" fontFamily="JetBrains Mono, monospace">
+      <text x="40" y="39" textAnchor="middle" fill="#fb923c" fontSize="7" fontWeight="700" fontFamily="JetBrains Mono, monospace">
         {instance.props.temperatureC}°C
       </text>
-      <text x="20" y="65" textAnchor="middle" fill="#fb923c" fontSize="6.5" fontWeight="700">+Vs</text>
-      <text x="40" y="65" textAnchor="middle" fill="#38bdf8" fontSize="6.5" fontWeight="700">OUT</text>
-      <text x="60" y="65" textAnchor="middle" fill="#2dd4bf" fontSize="6.5" fontWeight="700">GND</text>
+      <text x="20" y="65" textAnchor="middle" fill="#fb923c" fontSize="6.2" fontWeight="800">+Vs</text>
+      <text x="40" y="65" textAnchor="middle" fill="#38bdf8" fontSize="6.2" fontWeight="800">OUT</text>
+      <text x="60" y="65" textAnchor="middle" fill="#2dd4bf" fontSize="6.2" fontWeight="800">GND</text>
     </g>
   ),
 };

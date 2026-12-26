@@ -97,29 +97,38 @@ export const toggleSwitchPart: PartDefinition<ToggleSwitchProps> = {
     const closed = Boolean(instance.props.closed);
     return (
       <g className="cursor-pointer">
-        <line x1="15" y1="38" x2="15" y2="55" stroke="#cbd5e1" strokeWidth="2.8" strokeLinecap="round" />
-        <line x1="35" y1="38" x2="35" y2="55" stroke="#ff7a3d" strokeWidth="2.8" strokeLinecap="round" />
-        <line x1="55" y1="38" x2="55" y2="55" stroke="#94a3b8" strokeWidth="2.8" strokeLinecap="round" />
-        <rect x="8" y="6" width="54" height="34" rx="12" fill="#1e293b" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" />
-        <rect
-          x="15"
-          y="13"
-          width="40"
-          height="19"
-          rx="9.5"
-          fill={closed ? 'rgba(255, 122, 61, 0.75)' : 'rgba(148, 163, 184, 0.35)'}
+        {[15, 35, 55].map((x, idx) => (
+          <g key={x}>
+            <line x1={x} y1="37" x2={x} y2="55" stroke="#0b0e14" strokeWidth="5" strokeLinecap="round" />
+            <line x1={x} y1="37" x2={x} y2="55" stroke={idx === 1 ? '#ff7a3d' : '#cbd5e1'} strokeWidth="2.4" strokeLinecap="round" />
+          </g>
+        ))}
+        {/* Matte Blue MTS-102 Switch Housing + Chrome Hex Nut & Bat Handle */}
+        <rect x="7" y="13" width="56" height="27" rx="4" fill="#1d4ed8" stroke="#0b0e14" strokeWidth="2.4" />
+        <rect x="26" y="8" width="18" height="7" rx="1.5" fill="#94a3b8" stroke="#0b0e14" strokeWidth="1.5" />
+        {/* Tilting Chrome Bat Lever */}
+        <line
+          x1="35"
+          y1="14"
+          x2={closed ? 20 : 50}
+          y2="2"
+          stroke="#0b0e14"
+          strokeWidth="6.5"
+          strokeLinecap="round"
         />
-        <circle
-          cx={closed ? 25 : 45}
-          cy="22.5"
-          r="7.5"
-          fill="#f8fafc"
-          stroke="rgba(255,255,255,0.9)"
-          strokeWidth="1"
+        <line
+          x1="35"
+          y1="14"
+          x2={closed ? 20 : 50}
+          y2="2"
+          stroke={closed ? '#ff7a3d' : '#cbd5e1'}
+          strokeWidth="3.5"
+          strokeLinecap="round"
         />
-        <text x="15" y="49" textAnchor="middle" fill="#cbd5e1" fontSize="5.8" fontFamily="JetBrains Mono, monospace">NO</text>
-        <text x="35" y="49" textAnchor="middle" fill="#fdba74" fontSize="5.8" fontFamily="JetBrains Mono, monospace">COM</text>
-        <text x="55" y="49" textAnchor="middle" fill="#94a3b8" fontSize="5.8" fontFamily="JetBrains Mono, monospace">NC</text>
+        <circle cx={closed ? 20 : 50} cy="2" r="2.6" fill="#f8fafc" stroke="#0b0e14" strokeWidth="1.2" />
+        <text x="15" y="49" textAnchor="middle" fill="#cbd5e1" fontSize="5.8" fontWeight="800" fontFamily="JetBrains Mono, monospace">NO</text>
+        <text x="35" y="49" textAnchor="middle" fill="#fdba74" fontSize="5.8" fontWeight="800" fontFamily="JetBrains Mono, monospace">COM</text>
+        <text x="55" y="49" textAnchor="middle" fill="#94a3b8" fontSize="5.8" fontWeight="800" fontFamily="JetBrains Mono, monospace">NC</text>
       </g>
     );
   },

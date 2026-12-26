@@ -46,9 +46,17 @@ export const rotaryEncoderPart: PartDefinition<RotaryEncoderProps> = {
   getLiveReading: (_r, props) => ({ label: `${props.angleDeg ?? 0}° ${props.pressed ? '[SW]' : ''}`, status: 'normal' }),
   renderSvg: ({ instance }) => (
     <g>
-      <rect x={10} y={8} width={92} height={64} rx={8} fill="#1e2430" stroke="#0f172a" strokeWidth={2.2} />
-      <circle cx={56} cy={40} r={20} fill="#475569" stroke="#0f172a" strokeWidth={2} />
-      <line x1={56} y1={24} x2={56} y2={40} stroke="#fb923c" strokeWidth={3} strokeLinecap="round" transform={`rotate(${Number(instance.props.angleDeg ?? 0)} 56 40)`} />
+      <rect x={10} y={8} width={92} height={68} rx={5} fill="#181b20" stroke="#0b0e14" strokeWidth={2.4} />
+      <circle cx={18} cy={16} r={3} fill="#d97706" stroke="#0b0e14" strokeWidth={1.2} />
+      <circle cx={94} cy={16} r={3} fill="#d97706" stroke="#0b0e14" strokeWidth={1.2} />
+      {/* Stamped Steel EC11 Body + Knurled Brass Bushing + Shaft */}
+      <rect x={34} y={18} width={44} height={44} rx={5} fill="#475569" stroke="#0b0e14" strokeWidth={2} />
+      <circle cx={56} cy={40} r={19} fill="#cbd5e1" stroke="#0b0e14" strokeWidth={2} />
+      <circle cx={56} cy={40} r={13} fill="#334155" stroke="#0b0e14" strokeWidth={1.6} />
+      <line x1={56} y1={24} x2={56} y2={40} stroke="#ff7a3d" strokeWidth={3.4} strokeLinecap="round" transform={`rotate(${Number(instance.props.angleDeg ?? 0)} 56 40)`} />
+      <text x={56} y={72} textAnchor="middle" fill="#cbd5e1" fontSize={5.4} fontWeight={700} fontFamily="JetBrains Mono, monospace">
+        CLK DT SW + GND
+      </text>
     </g>
   ),
 };

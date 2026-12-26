@@ -119,27 +119,32 @@ export const usbPowerPart: PartDefinition<UsbPowerProps> = {
   ],
   renderSvg: ({ instance }) => (
     <g>
-      <defs>
-        <linearGradient id={`usbPcb-${instance.instanceId}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#1e3a5f" />
-          <stop offset="100%" stopColor="#0f172a" />
-        </linearGradient>
-      </defs>
-      <rect x="6" y="6" width="82" height="58" rx="10" fill={`url(#usbPcb-${instance.instanceId})`} stroke="rgba(255,255,255,0.4)" strokeWidth="1.2" />
-      <rect x="0" y="18" width="22" height="34" rx="4" fill="#e2e8f0" stroke="#94a3b8" strokeWidth="1" />
-      <rect x="4" y="23" width="12" height="24" rx="2.5" fill="#475569" />
-      <rect x="82" y="9" width="13" height="6" rx="2" fill="#f97316" />
-      <rect x="82" y="24" width="13" height="6" rx="2" fill="#94a3b8" />
-      <rect x="82" y="40" width="13" height="6" rx="2" fill="#94a3b8" />
-      <rect x="82" y="55" width="13" height="6" rx="2" fill="#14b8a6" />
-      <rect x="26" y="10" width="46" height="5" rx="2.5" fill="rgba(255,255,255,0.22)" />
-      <text x="45" y="38" textAnchor="middle" fill="#ffffff" fontSize="10" fontWeight="600" fontFamily="JetBrains Mono, monospace">
+      {/* Matte Navy Breakout PCB */}
+      <rect x="8" y="4" width="80" height="62" rx="4" fill="#14532d" stroke="#0b0e14" strokeWidth="2.4" />
+      <circle cx="20" cy="11" r="3" fill="#d97706" stroke="#0b0e14" strokeWidth="1" />
+      <circle cx="20" cy="59" r="3" fill="#d97706" stroke="#0b0e14" strokeWidth="1" />
+
+      {/* USB Type-A Stamped Metal Receptacle Shell with White Tongue & Contacts */}
+      <rect x="0" y="16" width="26" height="38" rx="2" fill="#94a3b8" stroke="#0b0e14" strokeWidth="2.2" />
+      <rect x="3" y="21" width="16" height="28" rx="1.5" fill="#1e293b" stroke="#0b0e14" strokeWidth="1.2" />
+      <rect x="6" y="24" width="8" height="22" rx="1" fill="#f1f5f9" stroke="#0b0e14" strokeWidth="1" />
+      {[27, 32, 37, 42].map((cy) => (
+        <rect key={cy} x="7" y={cy} width="6" height="2.2" fill="#d97706" />
+      ))}
+
+      {/* Right-Side 4-Pin Header Leads */}
+      <rect x="83" y="9" width="12" height="6" rx="1.5" fill="#fb923c" stroke="#0b0e14" strokeWidth="1.2" />
+      <rect x="83" y="24" width="12" height="6" rx="1.5" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1.2" />
+      <rect x="83" y="40" width="12" height="6" rx="1.5" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1.2" />
+      <rect x="83" y="55" width="12" height="6" rx="1.5" fill="#14b8a6" stroke="#0b0e14" strokeWidth="1.2" />
+
+      <text x="51" y="37" textAnchor="middle" fill="#f8fafc" fontSize="9.5" fontWeight="800" fontFamily="JetBrains Mono, monospace">
         USB {instance.props.voltage}V
       </text>
-      <text x="79" y="14.5" textAnchor="end" fill="#fdba74" fontSize="6.5" fontFamily="JetBrains Mono, monospace">VBUS</text>
-      <text x="79" y="29.5" textAnchor="end" fill="#cbd5e1" fontSize="6.5" fontFamily="JetBrains Mono, monospace">D-</text>
-      <text x="79" y="45.5" textAnchor="end" fill="#cbd5e1" fontSize="6.5" fontFamily="JetBrains Mono, monospace">D+</text>
-      <text x="79" y="60.5" textAnchor="end" fill="#5eead4" fontSize="6.5" fontFamily="JetBrains Mono, monospace">GND</text>
+      <text x="80" y="14.5" textAnchor="end" fill="#fdba74" fontSize="6" fontWeight="700" fontFamily="JetBrains Mono, monospace">VBUS</text>
+      <text x="80" y="29.5" textAnchor="end" fill="#e2e8f0" fontSize="6" fontWeight="700" fontFamily="JetBrains Mono, monospace">D-</text>
+      <text x="80" y="45.5" textAnchor="end" fill="#e2e8f0" fontSize="6" fontWeight="700" fontFamily="JetBrains Mono, monospace">D+</text>
+      <text x="80" y="60.5" textAnchor="end" fill="#5eead4" fontSize="6" fontWeight="700" fontFamily="JetBrains Mono, monospace">GND</text>
     </g>
   ),
 };

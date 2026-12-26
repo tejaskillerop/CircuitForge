@@ -92,17 +92,24 @@ export const lm358Part: PartDefinition = {
     const right = ['VCC 8', 'OUT2 7', 'IN2- 6', 'IN2+ 5'];
     return (
       <g>
-        {[20, 40, 60, 80].map((y, idx) => (
+        {[20, 40, 60, 80].map((y) => (
           <g key={y}>
-            <rect x="0" y={y - 3} width="14" height="6" rx="2" fill="#cbd5e1" />
-            <rect x="106" y={y - 3} width="14" height="6" rx="2" fill="#cbd5e1" />
-            <text x="19" y={y + 2.5} fill={idx === 3 ? '#2dd4bf' : '#cbd5e1'} fontSize="6" fontFamily="JetBrains Mono, monospace">{left[idx]}</text>
-            <text x="101" y={y + 2.5} textAnchor="end" fill={idx === 0 ? '#fb923c' : '#cbd5e1'} fontSize="6" fontFamily="JetBrains Mono, monospace">{right[idx]}</text>
+            <rect x="0" y={y - 3.5} width="16" height="7" rx="1.5" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1.5" />
+            <rect x="104" y={y - 3.5} width="16" height="7" rx="1.5" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1.5" />
           </g>
         ))}
-        <rect x="13" y="8" width="94" height="84" rx="10" fill="#18181b" stroke="rgba(255,255,255,0.4)" strokeWidth="1.2" />
-        <path d="M 52 8 A 8 8 0 0 0 68 8" fill="#09090b" stroke="rgba(255,255,255,0.28)" />
-        <text x="60" y="53" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="700" fontFamily="JetBrains Mono, monospace">LM358</text>
+        <rect x="13" y="6" width="94" height="88" rx="4" fill="#181b20" stroke="#0b0e14" strokeWidth="2.4" />
+        <rect x="16" y="9" width="88" height="82" rx="2" fill="#232832" stroke="#334155" strokeWidth="1" />
+        <path d="M 52 6 A 8 8 0 0 0 68 6" fill="#090d16" stroke="#0b0e14" strokeWidth="1.5" />
+        <circle cx="22" cy="14" r="2.5" fill="#ff7a3d" stroke="#0b0e14" strokeWidth="1" />
+        <text x="60" y="48" textAnchor="middle" fill="#f8fafc" fontSize="10" fontWeight="800" fontFamily="JetBrains Mono, monospace">LM358P</text>
+        <text x="60" y="59" textAnchor="middle" fill="#94a3b8" fontSize="5.8" fontFamily="JetBrains Mono, monospace">DUAL OP-AMP</text>
+        {[20, 40, 60, 80].map((y, idx) => (
+          <g key={`lbl-${y}`}>
+            <text x="19" y={y + 2.5} fill={idx === 3 ? '#2dd4bf' : idx === 0 ? '#fb923c' : '#cbd5e1'} fontSize="5.8" fontWeight="700" fontFamily="JetBrains Mono, monospace">{left[idx]}</text>
+            <text x="101" y={y + 2.5} textAnchor="end" fill={idx === 0 ? '#fb923c' : '#cbd5e1'} fontSize="5.8" fontWeight="700" fontFamily="JetBrains Mono, monospace">{right[idx]}</text>
+          </g>
+        ))}
       </g>
     );
   },

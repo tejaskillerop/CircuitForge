@@ -124,21 +124,40 @@ export const servoPart: PartDefinition<ServoProps> = {
       : Number(instance.props.angle ?? 90);
     return (
       <g>
-        <line x1="0" y1="20" x2="18" y2="20" stroke="#f97316" strokeWidth="3" strokeLinecap="round" />
-        <line x1="0" y1="40" x2="18" y2="40" stroke="#ef4444" strokeWidth="3" strokeLinecap="round" />
-        <line x1="0" y1="60" x2="18" y2="60" stroke="#78350f" strokeWidth="3" strokeLinecap="round" />
-        <text x="12" y="17" fontSize="5.5" fontWeight="700" fill="#fb923c" fontFamily="JetBrains Mono, monospace">ORG</text>
-        <text x="12" y="37" fontSize="5.5" fontWeight="700" fill="#f87171" fontFamily="JetBrains Mono, monospace">RED</text>
-        <text x="12" y="57" fontSize="5.5" fontWeight="700" fill="#a16207" fontFamily="JetBrains Mono, monospace">BRN</text>
-        <rect x="18" y="10" width="66" height="54" rx="9" fill="rgba(2, 132, 199, 0.85)" stroke="rgba(255,255,255,0.5)" strokeWidth="1.2" />
-        <rect x="22" y="13" width="58" height="7" rx="3" fill="rgba(255,255,255,0.22)" />
-        <circle cx="58" cy="37" r="14" fill="#0369a1" stroke="#38bdf8" strokeWidth="1" />
-        <g transform={`translate(58, 37) rotate(${angle - 90})`}>
-          <rect x="-4" y="-20" width="8" height="24" rx="4" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1" />
-          <circle r="4" fill="#ff7a3d" />
+        {/* 3-wire flat Futaba/JR cable (Orange SIG, Red +5V, Brown GND) */}
+        <line x1="0" y1="20" x2="18" y2="20" stroke="#0b0e14" strokeWidth="5.4" strokeLinecap="round" />
+        <line x1="0" y1="20" x2="18" y2="20" stroke="#f97316" strokeWidth="2.8" strokeLinecap="round" />
+        <line x1="0" y1="40" x2="18" y2="40" stroke="#0b0e14" strokeWidth="5.4" strokeLinecap="round" />
+        <line x1="0" y1="40" x2="18" y2="40" stroke="#ef4444" strokeWidth="2.8" strokeLinecap="round" />
+        <line x1="0" y1="60" x2="18" y2="60" stroke="#0b0e14" strokeWidth="5.4" strokeLinecap="round" />
+        <line x1="0" y1="60" x2="18" y2="60" stroke="#78350f" strokeWidth="2.8" strokeLinecap="round" />
+
+        {/* Side Mounting Ears & Slotted Screws */}
+        <rect x="13" y="25" width="74" height="22" rx="3" fill="#1d4ed8" stroke="#0b0e14" strokeWidth="2" />
+        <circle cx="17" cy="36" r="2.2" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1" />
+        <circle cx="83" cy="36" r="2.2" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1" />
+
+        {/* Matte Blue SG90 Polymer Body + Stepped Gearbox */}
+        <rect x="18" y="8" width="64" height="54" rx="5" fill="#0284c7" stroke="#0b0e14" strokeWidth="2.4" />
+        <rect x="20" y="11" width="60" height="4" fill="#38bdf8" opacity="0.35" />
+        <text x="22" y="21" fontSize="5" fontWeight="800" fill="#fed7aa" fontFamily="JetBrains Mono, monospace">S</text>
+        <text x="22" y="42" fontSize="5" fontWeight="800" fill="#fecaca" fontFamily="JetBrains Mono, monospace">+</text>
+        <text x="22" y="57" fontSize="5" fontWeight="800" fill="#e2e8f0" fontFamily="JetBrains Mono, monospace">−</text>
+        <circle cx="62" cy="36" r="14.5" fill="#0369a1" stroke="#0b0e14" strokeWidth="2" />
+        <circle cx="46" cy="36" r="7.5" fill="#075985" stroke="#0b0e14" strokeWidth="1.6" />
+
+        {/* Rotating White Nylon Control Horn + Brass Center Screw */}
+        <g transform={`translate(62, 36) rotate(${angle - 90})`}>
+          <path d="M -5 -22 L 5 -22 L 6 4 L -6 4 Z" fill="#f1f5f9" stroke="#0b0e14" strokeWidth="1.8" strokeLinejoin="round" />
+          <circle cx="0" cy="-17" r="1.4" fill="#334155" />
+          <circle cx="0" cy="-12" r="1.4" fill="#334155" />
+          <circle r="5" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1.4" />
+          <circle r="2.5" fill="#ff7a3d" />
         </g>
-        <text x="34" y="42" fill="#e0f2fe" fontSize="8.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-          SG90
+
+        <rect x="22" y="45" width="32" height="12" rx="2" fill="#0f172a" stroke="#0b0e14" strokeWidth="1.2" />
+        <text x="38" y="53.5" textAnchor="middle" fill="#f8fafc" fontSize="6.8" fontWeight="800" fontFamily="JetBrains Mono, monospace">
+          SG90 {angle}°
         </text>
       </g>
     );

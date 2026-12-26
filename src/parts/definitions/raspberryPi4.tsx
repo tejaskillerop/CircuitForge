@@ -103,15 +103,28 @@ export const raspberryPi4Part: PartDefinition = {
       }),
   ],
   renderSvg: ({ isRunning }) => (
-    <GrittyBoardBody
-      width={WIDTH}
-      height={HEIGHT}
-      title="RPi 4 Model B"
-      subtitle="40P GPIO • 3.3V"
-      accent="#4ade80"
-      bodyFill="#1b2a24"
-      icLabel="BCM2711"
-      isRunning={isRunning}
-    />
+    <g>
+      <GrittyBoardBody
+        width={WIDTH}
+        height={HEIGHT}
+        title="RPi 4 Model B"
+        subtitle="40P GPIO • 3.3V"
+        accent="#4ade80"
+        bodyFill="#14532d"
+        icLabel="BCM2711"
+        isRunning={isRunning}
+      />
+      {/* Authentic Pi 4 Ports: RJ45 GbE + Stacked USB 3.0 (Blue) & USB 2.0 + Side USB-C / Micro-HDMI */}
+      <rect x={28} y={338} width={38} height={26} rx={2} fill="#94a3b8" stroke="#0b0e14" strokeWidth={1.8} />
+      <text x={47} y={354} textAnchor="middle" fill="#0f172a" fontSize={6} fontWeight={800} fontFamily="JetBrains Mono, monospace">GbE</text>
+      <rect x={74} y={338} width={34} height={26} rx={2} fill="#2563eb" stroke="#0b0e14" strokeWidth={1.8} />
+      <text x={91} y={354} textAnchor="middle" fill="#ffffff" fontSize={5.8} fontWeight={800} fontFamily="JetBrains Mono, monospace">USB3</text>
+      <rect x={116} y={338} width={34} height={26} rx={2} fill="#1e293b" stroke="#0b0e14" strokeWidth={1.8} />
+      <text x={133} y={354} textAnchor="middle" fill="#cbd5e1" fontSize={5.8} fontWeight={800} fontFamily="JetBrains Mono, monospace">USB2</text>
+      {/* Top USB-C + Dual Micro-HDMI Accents */}
+      <rect x={44} y={2} width={22} height={9} rx={2} fill="#94a3b8" stroke="#0b0e14" strokeWidth={1.4} />
+      <rect x={74} y={2} width={16} height={8} rx={1.5} fill="#cbd5e1" stroke="#0b0e14" strokeWidth={1.2} />
+      <rect x={96} y={2} width={16} height={8} rx={1.5} fill="#cbd5e1" stroke="#0b0e14" strokeWidth={1.2} />
+    </g>
   ),
 };

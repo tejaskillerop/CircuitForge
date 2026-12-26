@@ -1,8 +1,23 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { AlertCircle, AlertTriangle, CheckCircle2, Info, RotateCw, Trash2, X } from 'lucide-react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  BookOpen,
+  CheckCircle2,
+  ExternalLink,
+  Info,
+  RotateCw,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { BACKDROP_THEMES } from '@/app/themes';
-import { getPartDefinition } from '@/parts/registry';
+import {
+  getPartDefinition,
+  getPartModelQuality,
+  getPartSubcategory,
+  MODEL_QUALITY_META,
+} from '@/parts/registry';
 import { formatBreadboardHoleLabel, isBreadboardPartId } from '@/parts/definitions/breadboard';
 import { CATEGORY_META, WireEndpoint } from '@/parts/types';
 import { useCircuitStore, WIRE_COLORS } from '@/state/useCircuitStore';
@@ -11,10 +26,24 @@ import { useUiStore } from '@/state/useUiStore';
 import { formatCurrent, formatPower, formatVoltage } from '@/engine/mnaSolver';
 import { GlassCircleButton, GlassPillButton } from '@/components/glass/GlassPrimitives';
 import { DotMatrixTelemetry } from '@/components/telemetry/DotMatrixWidgets';
+import { CapacitorCodePicker, ResistorValuePicker } from './PassiveValuePicker';
 import { PinoutDiagramView } from './PinoutDiagramView';
+
+const RESEARCH_NOTE_LOADERS = import.meta.glob('../../../docs/parts-research/*.md', {
+  query: '?raw',
+  import: 'default',
+}) as Record<string, () => Promise<string>>;
+
+function parseResearchUrl(md: string): string | null {
+  const match = /https?:\/\/[^\s)>]+/.exec(md);
+  return match ? match[0] : null;
+}
 
 export const RightInspector: React.FC = () => {
   const reducedMotion = useReducedMotion();
+  const [showResearchNote, setShowResearchNote] = useState(false);
+  const [researchNoteText, setResearchNoteText] = useState<string | null>(null);
+  const [researchNoteUrl, setResearchNoteUrl] = useState<string | null>(null);
   const isInspectorOpen = useUiStore((s) => s.isInspectorOpen);
   const toggleInspector = useUiStore((s) => s.toggleInspector);
   const setInspectorOpen = useUiStore((s) => s.setInspectorOpen);
@@ -70,6 +99,25 @@ export const RightInspector: React.FC = () => {
 
   const selectedRuntime = selectedPart ? snapshot?.partStates[selectedPart.instanceId] : undefined;
   const selectedWireMetrics = selectedWire ? snapshot?.wireMetrics[selectedWire.id] : undefined;
+
+  useEffect(() => {
+    setShowResearchNote(false);
+    setResearchNoteText(null);
+    setResearchNoteUrl(null);
+    if (!selectedPartDef) return;
+    const slug = selectedPartDef.researchNoteSlug ?? selectedPartDef.id;
+    const key = Object.keys(RESEARCH_NOTE_LOADERS).find((k) => k.endsWith(`/${slug}.md`));
+    if (!key) return;
+    let cancelled = false;
+    void RESEARCH_NOTE_LOADERS[key]().then((md) => {
+      if (cancelled) return;
+      setResearchNoteText(md);
+      setResearchNoteUrl(selectedPartDef.datasheetUrl ?? parseResearchUrl(md));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPartDef]);
 
   const errorCount = diagnostics.filter((d) => d.severity === 'error').length;
   const warningCount = diagnostics.filter((d) => d.severity === 'warning').length;
@@ -233,17 +281,27 @@ export const RightInspector: React.FC = () => {
           {selectedPart && selectedPartDef && (
             <div className="space-y-4">
               <div>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold text-[var(--text-primary)]">
                     {selectedPartDef.name}
                   </h3>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                      CATEGORY_META[selectedPartDef.category].badgeClass
-                    }`}
-                  >
-                    {CATEGORY_META[selectedPartDef.category].label}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                        CATEGORY_META[selectedPartDef.category].badgeClass
+                      }`}
+                    >
+                      {getPartSubcategory(selectedPartDef)}
+                    </span>
+                    <span
+                      title={MODEL_QUALITY_META[getPartModelQuality(selectedPartDef)].summary}
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        MODEL_QUALITY_META[getPartModelQuality(selectedPartDef)].badgeClass
+                      }`}
+                    >
+                      {MODEL_QUALITY_META[getPartModelQuality(selectedPartDef)].label}
+                    </span>
+                  </div>
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
                   {selectedPartDef.description}
@@ -316,34 +374,27 @@ export const RightInspector: React.FC = () => {
                                 className="w-full accent-orange-500"
                               />
                             )}
-                            {field.key === 'resistance' && (
-                              <div className="flex flex-wrap gap-1 pt-0.5" aria-label="Standard E12 resistor value picker">
-                                {[
-                                  { label: '100Ω', v: 100 },
-                                  { label: '220Ω', v: 220 },
-                                  { label: '330Ω', v: 330 },
-                                  { label: '470Ω', v: 470 },
-                                  { label: '1kΩ', v: 1000 },
-                                  { label: '4.7kΩ', v: 4700 },
-                                  { label: '10kΩ', v: 10000 },
-                                  { label: '100kΩ', v: 100000 },
-                                ].map((preset) => (
-                                  <button
-                                    key={preset.v}
-                                    type="button"
-                                    onClick={() =>
-                                      updatePartProps(selectedPart.instanceId, { resistance: preset.v })
-                                    }
-                                    className={`rounded-full px-2 py-0.5 font-mono text-[10px] transition ${
-                                      Number(val) === preset.v
-                                        ? 'glass-accent-btn font-semibold'
-                                        : 'border border-white/25 bg-white/15 text-[var(--text-secondary)] hover:bg-white/25'
-                                    }`}
-                                  >
-                                    {preset.label}
-                                  </button>
-                                ))}
-                              </div>
+                            {field.key === 'resistance' && selectedPartDef.id === 'resistor' && (
+                              <ResistorValuePicker
+                                resistance={Number(val ?? 330)}
+                                tolerancePct={Number(selectedPart.props.tolerancePct ?? 5)}
+                                bandCount={Number(selectedPart.props.bandCount ?? 4) === 5 ? 5 : 4}
+                                onChange={(patch) => updatePartProps(selectedPart.instanceId, patch)}
+                              />
+                            )}
+                            {field.key === 'capacitanceNf' && selectedPartDef.id === 'ceramic-capacitor' && (
+                              <CapacitorCodePicker
+                                mode="ceramic"
+                                capacitanceNf={Number(val ?? 100)}
+                                onChange={(patch) => updatePartProps(selectedPart.instanceId, patch)}
+                              />
+                            )}
+                            {field.key === 'capacitanceUf' && selectedPartDef.id === 'capacitor' && (
+                              <CapacitorCodePicker
+                                mode="electrolytic"
+                                capacitanceUf={Number(val ?? 100)}
+                                onChange={(patch) => updatePartProps(selectedPart.instanceId, patch)}
+                              />
                             )}
                           </div>
                         )}
@@ -404,6 +455,45 @@ export const RightInspector: React.FC = () => {
                 isRunning={isRunning}
                 runtime={selectedRuntime}
               />
+
+              {/* Datasheet & Research Note Card */}
+              {(selectedPartDef.datasheetUrl || researchNoteUrl || researchNoteText) && (
+                <div className="space-y-2 rounded-2xl border border-white/25 bg-white/10 p-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      <BookOpen className="h-3.5 w-3.5 text-orange-400" />
+                      Datasheet & Research
+                    </span>
+                    {(selectedPartDef.datasheetUrl || researchNoteUrl) && (
+                      <a
+                        href={selectedPartDef.datasheetUrl ?? researchNoteUrl ?? '#'}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-full border border-sky-400/35 bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-sky-900 transition hover:bg-sky-500/25 dark:text-sky-200"
+                      >
+                        <span>Datasheet</span>
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    )}
+                  </div>
+                  {researchNoteText && (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setShowResearchNote((v) => !v)}
+                        className="text-[11px] font-medium text-orange-700 underline decoration-dotted hover:opacity-80 dark:text-orange-300"
+                      >
+                        {showResearchNote ? 'Hide Research Note' : 'View Research Note'}
+                      </button>
+                      {showResearchNote && (
+                        <pre className="glass-scroll mt-2 max-h-44 overflow-auto whitespace-pre-wrap rounded-xl border border-white/20 bg-slate-950/55 p-2.5 font-mono text-[10px] leading-relaxed text-slate-100">
+                          {researchNoteText}
+                        </pre>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Pins & Live Pin Voltages/Currents */}
               {isBreadboardPartId(selectedPartDef.id) ? (

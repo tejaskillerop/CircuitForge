@@ -145,59 +145,53 @@ export const l293dPart: PartDefinition<L293dProps> = {
       return diagnostics;
     },
   ],
-  renderSvg: ({ instance }) => {
+  renderSvg: () => {
     const leftLabels = ['1 EN1', '2 IN1', '3 OUT1', '4 GND', '5 GND', '6 OUT2', '7 IN2', '8 VCC2'];
     const rightLabels = ['VCC1 16', 'IN4 15', 'OUT4 14', 'GND 13', 'GND 12', 'OUT3 11', 'IN3 10', 'EN2 9'];
     return (
       <g>
-        <defs>
-          <linearGradient id={`icBody-${instance.instanceId}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#27272a" />
-            <stop offset="100%" stopColor="#111827" />
-          </linearGradient>
-        </defs>
-        {[20, 40, 60, 80, 100, 120, 140, 160].map((y, idx) => (
+        {[20, 40, 60, 80, 100, 120, 140, 160].map((y) => (
           <g key={y}>
-            <rect x="0" y={y - 3} width="16" height="6" rx="2" fill="#cbd5e1" />
-            <rect x="124" y={y - 3} width="16" height="6" rx="2" fill="#cbd5e1" />
+            <rect x="0" y={y - 3.5} width="16" height="7" rx="1.5" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1.5" />
+            <rect x="124" y={y - 3.5} width="16" height="7" rx="1.5" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1.5" />
+          </g>
+        ))}
+        {/* Matte PDIP-16 Epoxy Package + Notch + Pin 1 Dot */}
+        <rect x="14" y="6" width="112" height="168" rx="4" fill="#181b20" stroke="#0b0e14" strokeWidth="2.4" />
+        <rect x="18" y="10" width="104" height="160" rx="2" fill="#232832" stroke="#334155" strokeWidth="1" />
+        <path d="M 60 6 A 10 10 0 0 0 80 6" fill="#090d16" stroke="#0b0e14" strokeWidth="1.6" />
+        <circle cx="24" cy="14" r="2.6" fill="#ff7a3d" stroke="#0b0e14" strokeWidth="1" />
+
+        {/* Center GND Thermal Tie Strip */}
+        <rect x="20" y="76" width="100" height="28" rx="2" fill="#1e293b" stroke="#0f172a" strokeWidth="1" />
+        <text x="70" y="88" textAnchor="middle" fill="#f8fafc" fontSize="10.5" fontWeight="800" fontFamily="JetBrains Mono, monospace">L293DNE</text>
+        <text x="70" y="99" textAnchor="middle" fill="#eab308" fontSize="6" fontWeight="700" fontFamily="JetBrains Mono, monospace">DUAL H-BRIDGE</text>
+
+        {[20, 40, 60, 80, 100, 120, 140, 160].map((y, idx) => (
+          <g key={`lbl-${y}`}>
             <text
-              x="20"
+              x="21"
               y={y + 2.5}
               fill={idx === 3 || idx === 4 ? '#2dd4bf' : idx === 7 ? '#fb923c' : '#cbd5e1'}
-              fontSize="6.3"
+              fontSize="6"
+              fontWeight="700"
               fontFamily="JetBrains Mono, monospace"
             >
               {leftLabels[idx]}
             </text>
             <text
-              x="120"
+              x="119"
               y={y + 2.5}
               textAnchor="end"
               fill={idx === 3 || idx === 4 ? '#2dd4bf' : idx === 0 ? '#fb923c' : '#cbd5e1'}
-              fontSize="6.3"
+              fontSize="6"
+              fontWeight="700"
               fontFamily="JetBrains Mono, monospace"
             >
               {rightLabels[idx]}
             </text>
           </g>
         ))}
-        <rect
-          x="15"
-          y="6"
-          width="110"
-          height="168"
-          rx="10"
-          fill={`url(#icBody-${instance.instanceId})`}
-          stroke="rgba(255,255,255,0.38)"
-          strokeWidth="1.2"
-        />
-        <path d="M 60 6 A 10 10 0 0 0 80 6" fill="#09090b" stroke="rgba(255,255,255,0.28)" />
-        <text x="70" y="90" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-          L293D
-        </text>
-        <text x="70" y="102" textAnchor="middle" fill="#64748b" fontSize="6.5" fontFamily="JetBrains Mono, monospace">
-          DIP-16
-        </text>
       </g>
     );
   },

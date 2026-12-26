@@ -1,4 +1,5 @@
 import { WireEndpoint } from '@/parts/types';
+import { getPartModelQuality, searchParts } from '@/parts/registry';
 import { isSparkyProxyConfigured, SPARKY_PROXY_URL } from '@/config/sparky';
 import { getCircuitMentorSnapshot } from './mentorHook';
 import { analyzeMentorContext, findPartHighlight, MentorContextAnalysis } from './contextReader';
@@ -730,11 +731,31 @@ export class HostedProxyMentorProvider implements MentorLLMProvider {
       );
     }
 
-    let circuitState: unknown = {};
+    let circuitState: Record<string, unknown> = {};
     try {
-      circuitState = JSON.parse(req.analysis.llmContextPayload);
+      circuitState = JSON.parse(req.analysis.llmContextPayload) as Record<string, unknown>;
     } catch {
       circuitState = { summary: req.analysis.summaryText };
+    }
+
+    // Attach concise real catalog matches (exact partId & real pin IDs) for mentioned components
+    const catalogHints = new Map<string, { id: string; name: string; modelQuality: string; pins: string[] }>();
+    for (const tok of trimmed.toLowerCase().split(/[^a-z0-9-]+/).filter((t) => t.length >= 3)) {
+      for (const p of searchParts(tok, 'all').slice(0, 4)) {
+        if (!catalogHints.has(p.id)) {
+          catalogHints.set(p.id, {
+            id: p.id,
+            name: p.name,
+            modelQuality: getPartModelQuality(p),
+            pins: p.pins.map((pin) => pin.id),
+          });
+        }
+        if (catalogHints.size >= 8) break;
+      }
+      if (catalogHints.size >= 8) break;
+    }
+    if (catalogHints.size > 0) {
+      circuitState = { ...circuitState, catalogHints: Array.from(catalogHints.values()) };
     }
 
     const controller = new AbortController();
@@ -766,6 +787,11 @@ export class HostedProxyMentorProvider implements MentorLLMProvider {
             scope === 'day'
               ? "Sparky's free daily cloud quota has run out for today, so I switched to **Offline Basic Checks** to keep helping:"
               : "Lots of students are chatting with Sparky right now, so I switched to **Offline Basic Checks** for a moment:";
+          if (typeof window !== 'undefined' && scope === 'day') {
+            window.dispatchEvent(
+              new CustomEvent('circuitforge:sparky-signal', { detail: { type: 'quota-low' } })
+            );
+          }
           return fallbackToBasicChecks(req, quotaNotice, 'RATE_LIMITED');
         }
 

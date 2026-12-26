@@ -2,6 +2,8 @@ import React from 'react';
 
 export type PartCategory = 'power' | 'passive' | 'output' | 'input' | 'ic' | 'brain';
 
+export type PartModelQuality = 'full' | 'simplified' | 'visual';
+
 export type PinSide = 'left' | 'right' | 'top' | 'bottom';
 
 export type PinElectricalType =
@@ -237,6 +239,10 @@ export interface PartDefinition<TProps extends Record<string, unknown> = Record<
   id: string;
   name: string;
   category: PartCategory;
+  subcategory?: string;
+  modelQuality?: PartModelQuality;
+  datasheetUrl?: string;
+  researchNoteSlug?: string;
   description: string;
   pinoutNote?: string;
   tags: string[];

@@ -7,9 +7,13 @@ import {
   Cpu,
   LayoutGrid,
   MousePointer2,
+  PhoneCall,
+  PhoneOff,
   Sparkles,
   Terminal,
 } from 'lucide-react';
+import { sparkyLiveCall } from '@/mentor/liveCallManager';
+import { useSparkyLiveStore } from '@/state/useSparkyLiveStore';
 import { useCircuitStore } from '@/state/useCircuitStore';
 import { useSimulationStore } from '@/state/useSimulationStore';
 import { useUiStore } from '@/state/useUiStore';
@@ -34,6 +38,7 @@ export const SpatialSideRail: React.FC = () => {
   const isCodeDrawerOpen = useSimulationStore((s) => s.isCodeDrawerOpen);
   const isSerialOpen = useSimulationStore((s) => s.isSerialOpen);
   const isMentorOpen = useSimulationStore((s) => s.isMentorOpen);
+  const callState = useSparkyLiveStore((s) => s.callState);
   const setCodeDrawerOpen = useSimulationStore((s) => s.setCodeDrawerOpen);
   const setSerialOpen = useSimulationStore((s) => s.setSerialOpen);
   const setMentorOpen = useSimulationStore((s) => s.setMentorOpen);
@@ -111,13 +116,31 @@ export const SpatialSideRail: React.FC = () => {
         </GlassCircleButton>
       </div>
 
-      <GlassCircleButton
-        label="Sparky AI Mentor (K)"
-        active={isMentorOpen}
-        onClick={() => setMentorOpen(!isMentorOpen)}
-      >
-        <Sparkles className="h-4 w-4" />
-      </GlassCircleButton>
+      <div className="flex flex-col items-center gap-1.5">
+        <GlassCircleButton
+          label={callState === 'idle' ? 'Call Sparky (Live Voice)' : 'End Sparky Call'}
+          active={callState !== 'idle'}
+          data-testid="rail-call-sparky-btn"
+          onClick={() => {
+            if (callState === 'idle') sparkyLiveCall.startCall();
+            else sparkyLiveCall.endCall();
+          }}
+        >
+          {callState === 'idle' ? (
+            <PhoneCall className="h-4 w-4 text-emerald-300" />
+          ) : (
+            <PhoneOff className="h-4 w-4 text-rose-300" />
+          )}
+        </GlassCircleButton>
+
+        <GlassCircleButton
+          label="Sparky AI Mentor (K)"
+          active={isMentorOpen}
+          onClick={() => setMentorOpen(!isMentorOpen)}
+        >
+          <Sparkles className="h-4 w-4" />
+        </GlassCircleButton>
+      </div>
     </aside>
   );
 };

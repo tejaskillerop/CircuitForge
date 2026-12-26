@@ -16,6 +16,33 @@ function pickSafeLedResistor(supplyV: number, ledVf = 2.0): number {
   return STANDARD_RESISTORS.find((r) => r >= targetOhms) ?? 330;
 }
 
+function cloneCircuitSnapshot(store: ReturnType<typeof useCircuitStore.getState>) {
+  return {
+    parts: store.parts.map((p) => ({ ...p, props: { ...p.props } })),
+    wires: store.wires.map((w) => ({
+      ...w,
+      from: { ...w.from },
+      to: { ...w.to },
+    })),
+  };
+}
+
+/**
+ * Ensures any multi-step repair collapses onto the undo stack as ONE single Ctrl+Z step.
+ */
+export function runAtomicFixTransaction(mutator: () => boolean): boolean {
+  const before = useCircuitStore.getState();
+  const prevPast = before.past;
+  const preFixSnapshot = cloneCircuitSnapshot(before);
+  const changed = mutator();
+  if (!changed) return false;
+  useCircuitStore.setState({
+    past: [...prevPast.slice(-49), preFixSnapshot],
+    future: [],
+  });
+  return true;
+}
+
 /**
  * Generates a deterministic, one-click Apply Fix action for simple checker diagnostics.
  */
@@ -98,18 +125,19 @@ export function buildQuickFixForDiagnostic(
           id: `fix_${diag.id}`,
           label: `Apply Fix: Insert ${recommended}Ω Resistor`,
           description: `Places a ${recommended}Ω resistor in series before the LED Anode (+) to limit current safely.`,
-          apply: () => {
-            const store = useCircuitStore.getState();
-            const midX = Math.round(((otherPart.x + ledPart.x) / 2) / 10) * 10;
-            const midY = Math.round(((otherPart.y + ledPart.y) / 2 - 40) / 10) * 10;
-            const resId = store.addPart('resistor', midX, midY);
-            if (!resId) return false;
-            store.updatePartProps(resId, { resistance: recommended }, false);
-            store.deleteWire(anodeWire.id);
-            store.addWire(otherEnd, { partInstanceId: resId, pinId: 'a' }, '#ff6b3d');
-            store.addWire({ partInstanceId: resId, pinId: 'b' }, { partInstanceId: ledId, pinId: 'anode' }, '#f59e0b');
-            return true;
-          },
+          apply: () =>
+            runAtomicFixTransaction(() => {
+              const store = useCircuitStore.getState();
+              const midX = Math.round(((otherPart.x + ledPart.x) / 2) / 10) * 10;
+              const midY = Math.round(((otherPart.y + ledPart.y) / 2 - 40) / 10) * 10;
+              const resId = store.addPart('resistor', midX, midY);
+              if (!resId) return false;
+              store.updatePartProps(resId, { resistance: recommended }, false);
+              store.deleteWire(anodeWire.id);
+              store.addWire(otherEnd, { partInstanceId: resId, pinId: 'a' }, '#ff6b3d');
+              store.addWire({ partInstanceId: resId, pinId: 'b' }, { partInstanceId: ledId, pinId: 'anode' }, '#f59e0b');
+              return true;
+            }),
         };
       }
     }
@@ -148,27 +176,28 @@ export function buildQuickFixForDiagnostic(
       id: `fix_${diag.id}`,
       label: 'Apply Fix: Flip LED Polarity',
       description: 'Swaps the Anode (+) and Cathode (-) connections on the LED.',
-      apply: () => {
-        const store = useCircuitStore.getState();
-        const aWire = store.wires.find(
-          (w) =>
-            (w.from.partInstanceId === ledId && w.from.pinId === 'anode') ||
-            (w.to.partInstanceId === ledId && w.to.pinId === 'anode')
-        );
-        const cWire = store.wires.find(
-          (w) =>
-            (w.from.partInstanceId === ledId && w.from.pinId === 'cathode') ||
-            (w.to.partInstanceId === ledId && w.to.pinId === 'cathode')
-        );
-        if (!aWire || !cWire) return false;
-        const aOther = aWire.from.partInstanceId === ledId ? aWire.to : aWire.from;
-        const cOther = cWire.from.partInstanceId === ledId ? cWire.to : cWire.from;
-        store.deleteWire(aWire.id);
-        store.deleteWire(cWire.id);
-        store.addWire(aOther, { partInstanceId: ledId, pinId: 'cathode' }, aWire.color);
-        store.addWire(cOther, { partInstanceId: ledId, pinId: 'anode' }, cWire.color);
-        return true;
-      },
+      apply: () =>
+        runAtomicFixTransaction(() => {
+          const store = useCircuitStore.getState();
+          const aWire = store.wires.find(
+            (w) =>
+              (w.from.partInstanceId === ledId && w.from.pinId === 'anode') ||
+              (w.to.partInstanceId === ledId && w.to.pinId === 'anode')
+          );
+          const cWire = store.wires.find(
+            (w) =>
+              (w.from.partInstanceId === ledId && w.from.pinId === 'cathode') ||
+              (w.to.partInstanceId === ledId && w.to.pinId === 'cathode')
+          );
+          if (!aWire || !cWire) return false;
+          const aOther = aWire.from.partInstanceId === ledId ? aWire.to : aWire.from;
+          const cOther = cWire.from.partInstanceId === ledId ? cWire.to : cWire.from;
+          store.deleteWire(aWire.id);
+          store.deleteWire(cWire.id);
+          store.addWire(aOther, { partInstanceId: ledId, pinId: 'cathode' }, aWire.color);
+          store.addWire(cOther, { partInstanceId: ledId, pinId: 'anode' }, cWire.color);
+          return true;
+        }),
     };
   }
 
@@ -211,17 +240,18 @@ export function buildQuickFixForDiagnostic(
         id: `fix_${diag.id}`,
         label: 'Apply Fix: Add Ground (GND)',
         description: `Adds a Ground (0V) reference block and wires it to ${gndPinOwner.name}.`,
-        apply: () => {
-          const store = useCircuitStore.getState();
-          const gndId = store.addPart('ground', gndPinOwner.x + 60, gndPinOwner.y + 190);
-          if (!gndId) return false;
-          store.addWire(
-            { partInstanceId: gndPinOwner.instanceId, pinId: gndPin.id },
-            { partInstanceId: gndId, pinId: 'gnd' },
-            '#14b8a6'
-          );
-          return true;
-        },
+        apply: () =>
+          runAtomicFixTransaction(() => {
+            const store = useCircuitStore.getState();
+            const gndId = store.addPart('ground', gndPinOwner.x + 60, gndPinOwner.y + 190);
+            if (!gndId) return false;
+            store.addWire(
+              { partInstanceId: gndPinOwner.instanceId, pinId: gndPin.id },
+              { partInstanceId: gndId, pinId: 'gnd' },
+              '#14b8a6'
+            );
+            return true;
+          }),
       };
     }
   }

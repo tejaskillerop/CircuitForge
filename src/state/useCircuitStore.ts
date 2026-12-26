@@ -17,6 +17,7 @@ import {
   SerializedCircuitProject,
 } from './storage';
 import { snapToGrid } from '@/utils/geometry';
+import { useUiStore } from './useUiStore';
 
 export type ActiveTool = 'select' | 'wire';
 
@@ -29,6 +30,8 @@ export interface ViewportState {
 export interface CircuitSnapshot {
   parts: PartInstance[];
   wires: WireInstance[];
+  arduinoCode?: string;
+  projectName?: string;
 }
 
 export const WIRE_COLORS = [
@@ -87,6 +90,13 @@ interface CircuitStoreState {
     skipGridSnap?: boolean
   ) => void;
   commitSnapshot: (snapshot: CircuitSnapshot) => void;
+  setBuilderFrame: (
+    nextParts: PartInstance[],
+    nextWires: WireInstance[],
+    projectName?: string,
+    arduinoCode?: string
+  ) => void;
+  finalizeBuilderHistory: (preBuildSnapshot: CircuitSnapshot) => void;
   rotateSelected: () => void;
   updatePartProps: (instanceId: string, patch: Record<string, unknown>, recordHistory?: boolean) => void;
   deleteSelected: () => void;
@@ -104,10 +114,17 @@ interface CircuitStoreState {
   toSerializedProject: () => SerializedCircuitProject;
 }
 
-function cloneSnapshot(parts: PartInstance[], wires: WireInstance[]): CircuitSnapshot {
+function cloneSnapshot(
+  parts: PartInstance[],
+  wires: WireInstance[],
+  arduinoCode?: string,
+  projectName?: string
+): CircuitSnapshot {
   return {
     parts: parts.map((p) => ({ ...p, props: { ...p.props } })),
     wires: wires.map((w) => ({ ...w, from: { ...w.from }, to: { ...w.to } })),
+    ...(arduinoCode !== undefined ? { arduinoCode } : {}),
+    ...(projectName !== undefined ? { projectName } : {}),
   };
 }
 
@@ -240,6 +257,7 @@ export const useCircuitStore = create<CircuitStoreState>((set, get) => ({
       selectedWireIds: [],
       selectedWireId: null,
     });
+    useUiStore.getState().recordRecentPart(partId);
     return instanceId;
   },
 
@@ -287,6 +305,24 @@ export const useCircuitStore = create<CircuitStoreState>((set, get) => ({
   commitSnapshot: (snapshot) =>
     set((s) => ({
       past: [...s.past.slice(-49), snapshot],
+      future: [],
+    })),
+
+  setBuilderFrame: (nextParts, nextWires, projectName, arduinoCode) =>
+    set((s) => ({
+      parts: nextParts.map((p) => ({ ...p, props: { ...p.props } })),
+      wires: nextWires.map((w) => ({ ...w, from: { ...w.from }, to: { ...w.to } })),
+      ...(projectName !== undefined ? { projectName } : {}),
+      ...(arduinoCode !== undefined ? { arduinoCode } : {}),
+      selectedPartIds: [],
+      selectedWireIds: [],
+      selectedWireId: null,
+      isRunning: s.isRunning,
+    })),
+
+  finalizeBuilderHistory: (preBuildSnapshot) =>
+    set((s) => ({
+      past: [...s.past.slice(-49), preBuildSnapshot],
       future: [],
     })),
 
@@ -417,12 +453,21 @@ export const useCircuitStore = create<CircuitStoreState>((set, get) => ({
     set((s) => {
       if (s.past.length === 0) return s;
       const previous = s.past[s.past.length - 1];
-      const current = cloneSnapshot(s.parts, s.wires);
+      const includeMeta =
+        previous.arduinoCode !== undefined || previous.projectName !== undefined;
+      const current = cloneSnapshot(
+        s.parts,
+        s.wires,
+        includeMeta ? s.arduinoCode : undefined,
+        includeMeta ? s.projectName : undefined
+      );
       return {
         past: s.past.slice(0, -1),
         future: [current, ...s.future.slice(0, 49)],
         parts: previous.parts,
         wires: previous.wires,
+        ...(previous.arduinoCode !== undefined ? { arduinoCode: previous.arduinoCode } : {}),
+        ...(previous.projectName !== undefined ? { projectName: previous.projectName } : {}),
         selectedPartIds: [],
         selectedWireIds: [],
         selectedWireId: null,
@@ -433,12 +478,21 @@ export const useCircuitStore = create<CircuitStoreState>((set, get) => ({
     set((s) => {
       if (s.future.length === 0) return s;
       const next = s.future[0];
-      const current = cloneSnapshot(s.parts, s.wires);
+      const includeMeta =
+        next.arduinoCode !== undefined || next.projectName !== undefined;
+      const current = cloneSnapshot(
+        s.parts,
+        s.wires,
+        includeMeta ? s.arduinoCode : undefined,
+        includeMeta ? s.projectName : undefined
+      );
       return {
         past: [...s.past.slice(-49), current],
         future: s.future.slice(1),
         parts: next.parts,
         wires: next.wires,
+        ...(next.arduinoCode !== undefined ? { arduinoCode: next.arduinoCode } : {}),
+        ...(next.projectName !== undefined ? { projectName: next.projectName } : {}),
         selectedPartIds: [],
         selectedWireIds: [],
         selectedWireId: null,

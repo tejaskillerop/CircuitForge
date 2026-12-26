@@ -1,8 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Plus, Search, Star, X } from 'lucide-react';
+import { Clock, Plus, Search, Star, X } from 'lucide-react';
 import { CATEGORY_META, PartCategory } from '@/parts/types';
-import { searchParts } from '@/parts/registry';
+import {
+  getPartDefinition,
+  getPartModelQuality,
+  getPartSubcategory,
+  getSubcategoriesForCategory,
+  MODEL_QUALITY_META,
+  searchParts,
+} from '@/parts/registry';
 import { useCircuitStore } from '@/state/useCircuitStore';
 import { useUiStore } from '@/state/useUiStore';
 import { EMPTY_RUNTIME_STATE } from '@/engine/types';
@@ -22,9 +29,10 @@ function loadFavoritePartIds(): string[] {
   }
 }
 
-const CATEGORIES: Array<{ id: PartCategory | 'all' | 'favorites'; label: string }> = [
+const CATEGORIES: Array<{ id: PartCategory | 'all' | 'favorites' | 'recent'; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'favorites', label: '★ Favorites' },
+  { id: 'recent', label: '🕒 Recent' },
   { id: 'power', label: 'Power' },
   { id: 'passive', label: 'Passive' },
   { id: 'output', label: 'Output' },
@@ -41,10 +49,15 @@ export const PartsShelf: React.FC = () => {
   const setShelfOpen = useUiStore((s) => s.setShelfOpen);
   const category = useUiStore((s) => s.shelfCategory);
   const setCategory = useUiStore((s) => s.setShelfCategory);
+  const subcategory = useUiStore((s) => s.shelfSubcategory);
+  const setSubcategory = useUiStore((s) => s.setShelfSubcategory);
   const query = useUiStore((s) => s.shelfQuery);
   const setQuery = useUiStore((s) => s.setShelfQuery);
   const showFavoritesOnly = useUiStore((s) => s.shelfFavoritesOnly);
   const setShowFavoritesOnly = useUiStore((s) => s.setShelfFavoritesOnly);
+  const showRecentOnly = useUiStore((s) => s.shelfRecentOnly);
+  const setShowRecentOnly = useUiStore((s) => s.setShelfRecentOnly);
+  const recentPartIds = useUiStore((s) => s.recentPartIds);
 
   const addPart = useCircuitStore((s) => s.addPart);
   const parts = useCircuitStore((s) => s.parts);
@@ -62,10 +75,29 @@ export const PartsShelf: React.FC = () => {
 
   const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
 
+  const availableSubcategories = useMemo(() => {
+    if (showFavoritesOnly || showRecentOnly) return [];
+    return getSubcategoriesForCategory(category);
+  }, [category, showFavoritesOnly, showRecentOnly]);
+
   const filteredParts = useMemo(() => {
-    const base = searchParts(query, showFavoritesOnly ? 'all' : category);
+    if (showRecentOnly) {
+      const norm = query.trim().toLowerCase();
+      return recentPartIds
+        .map((id) => getPartDefinition(id))
+        .filter((p): p is NonNullable<typeof p> => Boolean(p))
+        .filter(
+          (p) =>
+            !norm ||
+            p.id.toLowerCase().includes(norm) ||
+            p.name.toLowerCase().includes(norm) ||
+            p.tags.some((t) => t.toLowerCase().includes(norm))
+        );
+    }
+    const activeSub = showFavoritesOnly ? 'all' : subcategory;
+    const base = searchParts(query, showFavoritesOnly ? 'all' : category, activeSub);
     return showFavoritesOnly ? base.filter((p) => favoriteSet.has(p.id)) : base;
-  }, [query, category, showFavoritesOnly, favoriteSet]);
+  }, [query, category, subcategory, showFavoritesOnly, showRecentOnly, favoriteSet, recentPartIds]);
 
   const toggleFavorite = (partId: string) => {
     setFavoriteIds((prev) =>
@@ -90,7 +122,7 @@ export const PartsShelf: React.FC = () => {
           animate={{ opacity: 1, x: 0 }}
           exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: -20 }}
           transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-          className="glass-popover absolute bottom-0 left-[60px] top-0 z-30 flex w-[256px] flex-col overflow-hidden p-3.5 shadow-2xl sm:w-[276px] lg:p-4"
+          className="glass-popover absolute bottom-0 left-[60px] top-0 z-30 flex w-[268px] flex-col overflow-hidden p-3.5 shadow-2xl sm:w-[292px] lg:p-4"
         >
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex items-baseline gap-2">
@@ -107,7 +139,7 @@ export const PartsShelf: React.FC = () => {
           </div>
 
           {/* Search (remembered across open/close) */}
-          <label className="relative mb-3 block">
+          <label className="relative mb-2.5 block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
               type="search"
@@ -119,19 +151,21 @@ export const PartsShelf: React.FC = () => {
                   setShelfOpen(false);
                 }
               }}
-              placeholder="Search parts..."
+              placeholder="Search name, pin, IC, tag..."
               aria-label="Search parts"
               className="glass-focus w-full rounded-full border border-white/35 bg-white/20 py-1.5 pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
             />
           </label>
 
-          {/* Category Pill Tags (remembered across open/close) */}
-          <div className="mb-3 flex flex-wrap gap-1.5">
+          {/* Category Pill Tags */}
+          <div className="mb-2 flex flex-wrap gap-1.5">
             {CATEGORIES.map((cat) => {
               const active =
                 cat.id === 'favorites'
                   ? showFavoritesOnly
-                  : !showFavoritesOnly && cat.id === category;
+                  : cat.id === 'recent'
+                  ? showRecentOnly
+                  : !showFavoritesOnly && !showRecentOnly && cat.id === category;
               return (
                 <button
                   key={cat.id}
@@ -139,8 +173,9 @@ export const PartsShelf: React.FC = () => {
                   onClick={() => {
                     if (cat.id === 'favorites') {
                       setShowFavoritesOnly(!showFavoritesOnly);
+                    } else if (cat.id === 'recent') {
+                      setShowRecentOnly(!showRecentOnly);
                     } else {
-                      setShowFavoritesOnly(false);
                       setCategory(cat.id);
                     }
                   }}
@@ -154,15 +189,51 @@ export const PartsShelf: React.FC = () => {
                   {cat.id === 'favorites' && favoriteIds.length > 0
                     ? ` (${favoriteIds.length})`
                     : ''}
+                  {cat.id === 'recent' && recentPartIds.length > 0
+                    ? ` (${recentPartIds.length})`
+                    : ''}
                 </button>
               );
             })}
           </div>
 
+          {/* Subcategory filter bar */}
+          {availableSubcategories.length > 1 && (
+            <div className="glass-scroll mb-2.5 flex gap-1 overflow-x-auto pb-1">
+              <button
+                type="button"
+                onClick={() => setSubcategory('all')}
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
+                  subcategory === 'all'
+                    ? 'bg-orange-500 text-white'
+                    : 'border border-white/25 bg-white/10 text-[var(--text-secondary)] hover:bg-white/25'
+                }`}
+              >
+                All types
+              </button>
+              {availableSubcategories.map((sub) => (
+                <button
+                  key={sub}
+                  type="button"
+                  onClick={() => setSubcategory(sub)}
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
+                    subcategory === sub
+                      ? 'bg-orange-500 text-white'
+                      : 'border border-white/25 bg-white/10 text-[var(--text-secondary)] hover:bg-white/25'
+                  }`}
+                >
+                  {sub}
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Scrollable parts list */}
           <div className="glass-scroll flex-1 space-y-2 overflow-y-auto pr-1">
             {filteredParts.map((part) => {
               const badge = CATEGORY_META[part.category];
+              const qMeta = MODEL_QUALITY_META[getPartModelQuality(part)];
+              const sub = getPartSubcategory(part);
               return (
                 <div
                   key={part.id}
@@ -171,7 +242,7 @@ export const PartsShelf: React.FC = () => {
                     e.dataTransfer.setData('application/circuitforge-part', part.id);
                     e.dataTransfer.effectAllowed = 'copy';
                   }}
-                  className="glass-sheen group flex cursor-grab items-center gap-3 rounded-2xl border border-white/30 bg-white/15 p-2.5 transition hover:bg-white/25 active:cursor-grabbing"
+                  className="glass-sheen group flex cursor-grab items-center gap-2.5 rounded-2xl border border-white/30 bg-white/15 p-2.5 transition hover:bg-white/25 active:cursor-grabbing"
                 >
                   <div className="flex h-12 w-14 shrink-0 items-center justify-center rounded-xl bg-white/30 p-1 dark:bg-black/25">
                     <svg
@@ -236,11 +307,19 @@ export const PartsShelf: React.FC = () => {
                         </button>
                       </div>
                     </div>
-                    <span
-                      className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium ${badge.badgeClass}`}
-                    >
-                      {badge.label}
-                    </span>
+                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                      <span
+                        className={`inline-block rounded-full px-1.5 py-0.5 text-[9.5px] font-medium ${badge.badgeClass}`}
+                      >
+                        {sub}
+                      </span>
+                      <span
+                        title={qMeta.summary}
+                        className={`inline-block rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${qMeta.badgeClass}`}
+                      >
+                        {qMeta.shortLabel}
+                      </span>
+                    </div>
                   </div>
                 </div>
               );
@@ -248,7 +327,13 @@ export const PartsShelf: React.FC = () => {
 
             {filteredParts.length === 0 && (
               <div className="rounded-2xl border border-dashed border-white/30 p-4 text-center text-xs text-[var(--text-secondary)]">
-                No matching parts found.
+                {showRecentOnly ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock className="h-3.5 w-3.5" /> No recently placed parts yet.
+                  </span>
+                ) : (
+                  'No matching parts found.'
+                )}
               </div>
             )}
           </div>

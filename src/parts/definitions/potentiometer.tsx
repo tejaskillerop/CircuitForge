@@ -121,16 +121,24 @@ export const potentiometerPart: PartDefinition<PotentiometerProps> = {
     const angle = -135 + (pos / 100) * 270;
     return (
       <g className="cursor-pointer">
-        <line x1="20" y1="58" x2="20" y2="80" stroke="#cbd5e1" strokeWidth="2.8" strokeLinecap="round" />
-        <line x1="40" y1="58" x2="40" y2="80" stroke="#ff7a3d" strokeWidth="2.8" strokeLinecap="round" />
-        <line x1="60" y1="58" x2="60" y2="80" stroke="#cbd5e1" strokeWidth="2.8" strokeLinecap="round" />
-        <rect x="12" y="10" width="56" height="52" rx="14" fill="#1e3a8a" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" />
-        <circle cx="40" cy="36" r="18" fill="#cbd5e1" stroke="#f8fafc" strokeWidth="1.2" />
-        <g transform={`translate(40, 36) rotate(${angle})`}>
-          <circle r="13" fill="#334155" />
-          <line x1="0" y1="-2" x2="0" y2="-12" stroke="#ff7a3d" strokeWidth="3" strokeLinecap="round" />
+        {/* 3 WH148 Solder Lug Leads */}
+        {[20, 40, 60].map((x, idx) => (
+          <g key={x}>
+            <line x1={x} y1="56" x2={x} y2="80" stroke="#0b0e14" strokeWidth="5.2" strokeLinecap="round" />
+            <line x1={x} y1="56" x2={x} y2="80" stroke={idx === 1 ? '#ff7a3d' : '#cbd5e1'} strokeWidth="2.4" strokeLinecap="round" />
+          </g>
+        ))}
+        {/* Phenolic Wafer Block + Brushed Steel Can */}
+        <rect x="14" y="50" width="52" height="12" rx="2" fill="#78350f" stroke="#0b0e14" strokeWidth="2" />
+        <circle cx="40" cy="34" r="23" fill="#475569" stroke="#0b0e14" strokeWidth="2.4" />
+        <circle cx="40" cy="34" r="18" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1.6" />
+        {/* Rotatable Knurled Fluted Knob */}
+        <g transform={`translate(40, 34) rotate(${angle})`}>
+          <circle r="13" fill="#1e293b" stroke="#0b0e14" strokeWidth="2" />
+          <line x1="0" y1="-2" x2="0" y2="-12" stroke="#ff7a3d" strokeWidth="3.2" strokeLinecap="round" />
+          <circle r="3.5" fill="#64748b" />
         </g>
-        <text x="40" y="72" textAnchor="middle" fill="#64748b" fontSize="7.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        <text x="40" y="75" textAnchor="middle" fill="#cbd5e1" fontSize="6.5" fontWeight="800" fontFamily="JetBrains Mono, monospace">
           {pos}%
         </text>
       </g>

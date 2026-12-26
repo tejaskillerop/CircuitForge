@@ -86,24 +86,19 @@ export const inductorPart: PartDefinition<InductorProps> = {
   },
   renderSvg: ({ instance }) => (
     <g>
-      <line x1="0" y1="30" x2="18" y2="30" stroke="#cbd5e1" strokeWidth="3.2" strokeLinecap="round" />
-      <line x1="72" y1="30" x2="90" y2="30" stroke="#cbd5e1" strokeWidth="3.2" strokeLinecap="round" />
-      <rect x="14" y="10" width="62" height="32" rx="12" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
-      <path
-        d="M 18 30 C 18 14, 32 14, 32 30 C 32 14, 46 14, 46 30 C 46 14, 60 14, 60 30 C 60 14, 72 14, 72 30"
-        fill="none"
-        stroke="#ea580c"
-        strokeWidth="4.5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M 18 30 C 18 14, 32 14, 32 30 C 32 14, 46 14, 46 30 C 46 14, 60 14, 60 30 C 60 14, 72 14, 72 30"
-        fill="none"
-        stroke="#fdba74"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-      <text x="45" y="45" textAnchor="middle" fill="#7c2d12" fontSize="8" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+      <line x1="0" y1="30" x2="18" y2="30" stroke="#0b0e14" strokeWidth="5.2" strokeLinecap="round" />
+      <line x1="0" y1="30" x2="18" y2="30" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" />
+      <line x1="72" y1="30" x2="90" y2="30" stroke="#0b0e14" strokeWidth="5.2" strokeLinecap="round" />
+      <line x1="72" y1="30" x2="90" y2="30" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" />
+      {/* Ferrite Core Flanges & Barrel */}
+      <rect x="14" y="12" width="6" height="36" rx="2" fill="#334155" stroke="#0b0e14" strokeWidth="1.8" />
+      <rect x="70" y="12" width="6" height="36" rx="2" fill="#334155" stroke="#0b0e14" strokeWidth="1.8" />
+      <rect x="19" y="16" width="52" height="28" fill="#1e293b" stroke="#0b0e14" strokeWidth="1.8" />
+      {/* Copper Magnet-Wire Coils */}
+      {[23, 31, 39, 47, 55, 63].map((x) => (
+        <rect key={x} x={x} y="14" width="5.5" height="32" rx="2" fill="#d97706" stroke="#0b0e14" strokeWidth="1.2" />
+      ))}
+      <text x="45" y="10" textAnchor="middle" fill="#e2e8f0" fontSize="6.8" fontWeight="800" fontFamily="JetBrains Mono, monospace">
         {instance.props.inductanceMh}mH
       </text>
     </g>

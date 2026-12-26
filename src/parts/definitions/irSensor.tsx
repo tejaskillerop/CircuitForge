@@ -107,22 +107,25 @@ export const irSensorPart: PartDefinition<IrSensorProps> = {
     return (
       <g className="cursor-pointer">
         {[25, 45, 65].map((x) => (
-          <line key={x} x1={x} y1="54" x2={x} y2="75" stroke="#cbd5e1" strokeWidth="2.8" strokeLinecap="round" />
+          <g key={x}>
+            <line x1={x} y1="54" x2={x} y2="75" stroke="#0b0e14" strokeWidth="5" strokeLinecap="round" />
+            <line x1={x} y1="54" x2={x} y2="75" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" />
+          </g>
         ))}
-        <rect x="8" y="14" width="74" height="42" rx="8" fill="#1e293b" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" />
-        {/* IR Emitter & Photodiode at top */}
-        <circle cx="32" cy="11" r="6.5" fill="#93c5fd" stroke="#e2e8f0" strokeWidth="1" />
-        <circle cx="58" cy="11" r="6.5" fill="#0f172a" stroke="#475569" strokeWidth="1" />
+        <rect x="8" y="14" width="74" height="42" rx="4" fill="#172554" stroke="#0b0e14" strokeWidth="2.4" />
+        {/* IR Emitter (clear) & Photodiode Receiver (black) */}
+        <circle cx="32" cy="11" r="6.5" fill="#93c5fd" stroke="#0b0e14" strokeWidth="1.8" />
+        <circle cx="58" cy="11" r="6.5" fill="#0f172a" stroke="#0b0e14" strokeWidth="1.8" />
         {/* Trim pot + status LED */}
-        <rect x="34" y="24" width="22" height="18" rx="3" fill="#2563eb" />
-        <circle cx="45" cy="33" r="5" fill="#cbd5e1" />
-        <circle cx="20" cy="33" r="3.5" fill={detected ? '#22c55e' : '#14532d'} />
-        <text x="68" y="36" textAnchor="middle" fill="#cbd5e1" fontSize="6" fontFamily="JetBrains Mono, monospace">
+        <rect x="34" y="24" width="22" height="18" rx="2" fill="#2563eb" stroke="#0b0e14" strokeWidth="1.4" />
+        <circle cx="45" cy="33" r="5" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1.2" />
+        <circle cx="20" cy="33" r="3.5" fill={detected ? '#22c55e' : '#14532d'} stroke="#0b0e14" strokeWidth="1" />
+        <text x="68" y="36" textAnchor="middle" fill="#f8fafc" fontSize="6" fontWeight="800" fontFamily="JetBrains Mono, monospace">
           {detected ? 'HIT' : 'CLR'}
         </text>
-        <text x="25" y="68" textAnchor="middle" fill="#38bdf8" fontSize="5.8" fontWeight="700">OUT</text>
-        <text x="45" y="68" textAnchor="middle" fill="#2dd4bf" fontSize="5.8" fontWeight="700">GND</text>
-        <text x="65" y="68" textAnchor="middle" fill="#fb923c" fontSize="5.8" fontWeight="700">VCC</text>
+        <text x="25" y="68" textAnchor="middle" fill="#38bdf8" fontSize="5.8" fontWeight="800">OUT</text>
+        <text x="45" y="68" textAnchor="middle" fill="#2dd4bf" fontSize="5.8" fontWeight="800">GND</text>
+        <text x="65" y="68" textAnchor="middle" fill="#fb923c" fontSize="5.8" fontWeight="800">VCC</text>
       </g>
     );
   },

@@ -101,13 +101,19 @@ export const buzzerPart: PartDefinition<BuzzerProps> = {
     const sounding = isRunning && dv >= 2;
     return (
       <g>
-        <line x1="20" y1="52" x2="20" y2="70" stroke="#cbd5e1" strokeWidth="3" strokeLinecap="round" />
-        <line x1="50" y1="52" x2="50" y2="70" stroke="#94a3b8" strokeWidth="3" strokeLinecap="round" />
-        <circle cx="35" cy="30" r="24" fill="#1e293b" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" />
-        <circle cx="35" cy="30" r="14" fill="#0f172a" stroke="#475569" strokeWidth="1" />
-        <circle cx="35" cy="30" r="4.5" fill={sounding ? '#ff7a3d' : '#94a3b8'} />
+        {/* Longer (+) and Shorter (-) Leads */}
+        <line x1="20" y1="48" x2="20" y2="70" stroke="#0b0e14" strokeWidth="5" strokeLinecap="round" />
+        <line x1="20" y1="48" x2="20" y2="70" stroke="#fb923c" strokeWidth="2.4" strokeLinecap="round" />
+        <line x1="50" y1="52" x2="50" y2="70" stroke="#0b0e14" strokeWidth="5" strokeLinecap="round" />
+        <line x1="50" y1="52" x2="50" y2="70" stroke="#94a3b8" strokeWidth="2.4" strokeLinecap="round" />
+
+        {/* Matte Charcoal Cylindrical Acoustic Drum */}
+        <circle cx="35" cy="30" r="24" fill="#181b20" stroke="#0b0e14" strokeWidth="2.4" />
+        <circle cx="35" cy="30" r="19" fill="#272c35" stroke="#334155" strokeWidth="1" />
+        <circle cx="35" cy="30" r="9.5" fill="#090d16" stroke="#0b0e14" strokeWidth="1.4" />
+        <circle cx="35" cy="30" r="4.5" fill={sounding ? '#ff7a3d' : '#d97706'} />
         {sounding && (
-          <g fill="none" stroke="#ff7a3d" strokeWidth="1.8" strokeLinecap="round">
+          <g fill="none" stroke="#ff7a3d" strokeWidth="2" strokeLinecap="round">
             <path d="M 55 18 A 14 14 0 0 1 55 42">
               <animate attributeName="opacity" values="0.2;1;0.2" dur="0.5s" repeatCount="indefinite" />
             </path>
@@ -116,8 +122,9 @@ export const buzzerPart: PartDefinition<BuzzerProps> = {
             </path>
           </g>
         )}
-        <text x="14" y="64" fontSize="9" fontWeight="700" fill="#ff7a3d">+</text>
-        <text x="53" y="64" fontSize="9" fontWeight="700" fill="#94a3b8">-</text>
+        <text x="19" y="21" textAnchor="middle" fontSize="8" fontWeight="900" fill="#fb923c">+</text>
+        <text x="14" y="64" fontSize="8.5" fontWeight="800" fill="#fb923c">+</text>
+        <text x="53" y="64" fontSize="8.5" fontWeight="800" fill="#94a3b8">−</text>
         <title>Buzzer {instance.instanceId}</title>
       </g>
     );

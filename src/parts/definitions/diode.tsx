@@ -97,14 +97,19 @@ export const diodePart: PartDefinition<DiodeProps> = {
   ],
   renderSvg: ({ instance }) => (
     <g>
-      <line x1="0" y1="20" x2="22" y2="20" stroke="#cbd5e1" strokeWidth="3.2" strokeLinecap="round" />
-      <line x1="68" y1="20" x2="90" y2="20" stroke="#cbd5e1" strokeWidth="3.2" strokeLinecap="round" />
-      <rect x="20" y="9" width="50" height="22" rx="6" fill="#18181b" stroke="rgba(255,255,255,0.4)" strokeWidth="1.2" />
-      {/* Silver cathode band */}
-      <rect x="57" y="9" width="8" height="22" rx="2" fill="#e2e8f0" />
-      <rect x="23" y="11" width="44" height="4" rx="2" fill="rgba(255,255,255,0.22)" />
-      <text x="38" y="24" textAnchor="middle" fill="#cbd5e1" fontSize="8" fontFamily="JetBrains Mono, monospace">
-        {instance.props.forwardVoltage}V
+      <line x1="0" y1="20" x2="21" y2="20" stroke="#0b0e14" strokeWidth="5.2" strokeLinecap="round" />
+      <line x1="0" y1="20" x2="21" y2="20" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" />
+      <line x1="69" y1="20" x2="90" y2="20" stroke="#0b0e14" strokeWidth="5.2" strokeLinecap="round" />
+      <line x1="69" y1="20" x2="90" y2="20" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" />
+      <rect x="20" y="9" width="50" height="22" rx="4" fill="#181b20" stroke="#0b0e14" strokeWidth="2.4" />
+      {/* Silver Cathode Polarity Band */}
+      <rect x="57" y="10" width="9" height="20" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="1.2" />
+      <rect x="23" y="11" width="32" height="2.5" fill="rgba(255,255,255,0.16)" />
+      <text x="38" y="24" textAnchor="middle" fill="#e2e8f0" fontSize="7" fontWeight="800" fontFamily="JetBrains Mono, monospace">
+        1N4007
+      </text>
+      <text x="45" y="6" textAnchor="middle" fill="#94a3b8" fontSize="5.6" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        Vf {instance.props.forwardVoltage}V
       </text>
     </g>
   ),

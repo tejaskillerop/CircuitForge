@@ -1,37 +1,38 @@
 # CircuitForge Progress
 
-**Last Updated:** 2026-12-25
-**Current Stage:** Stage 8 Complete + Production Release Readiness & Workspace Cleanup Complete (Deploying to GitHub Pages)
+**Last Updated:** 2026-12-27
+**Current Stage:** Sparky Character Redesign & Level-2 Component Expansion Complete (371 Total Registered Parts, 228 Research Notes, 3D Sparky Mascot + 18-Face Visor Library)
 
 ---
 
-## Finished Today (2026-12-25)
+## Finished Today (2026-12-27)
 
-### Stage 8 — 125-Part Datasheet Expansion & Searchable Favorites Shelf
-- Added **125 new datasheet-backed components** across 6 waves (bringing the total registry to **169 parts**): MCUs & boards (`Raspberry Pi 4 / Zero 2 W / Pico W`, `ESP32-S3`, `ESP32-C3`, `ESP-01`, `Arduino Nano / Mega 2560 / Leonardo / Pro Mini / Nano Every`, `STM32 Blue Pill`, `Teensy 4.0`, `ATtiny85`, `ATmega328P`, `micro:bit v2`), passives/diodes/displays, switches/transistors/power modules, logic/driver/ADC/DAC/RTC ICs, 18 environment-slider sensors, actuators, wireless modules, and lab tools (`tests/stage8Expansion.test.ts`).
-- Added a persisted **`★ Favorites`** toggle & filter chip in `src/components/shelf/PartsShelf.tsx`.
+### 1. Sparky Character Redesign (Reference Picture 1 & Picture 2)
+- **Procedural 3D Robot (`src/components/sparky/Sparky3DCanvas.tsx`):** Replaced the old capsule robot with the matte charcoal-gray squircle helmet (`#2d3138`), thin lighter gray inner bezel rim (`#6b727d`), glossy piano-black visor screen (`CanvasTexture` with normalized UVs and subtle `#fde047` point-light bounce), side headphone ear-cups, two tiny angled top antenna nubs, chunky dark torso, and stubby arms & legs.
+- **2D Lite Fallback (`src/components/sparky/Sparky2DLite.tsx`):** Rebuilt the flat 2D vector SVG fallback in the exact same Picture 1 silhouette & proportions (`Auto` FPS-drop watchdog and manual `2D Lite` mode).
+- **Glowing Yellow Screen Expression Library (`src/components/sparky/sparkyFaces.tsx`):** Added 18 minimalist glowing yellow line-art faces across both 3D `CanvasTexture` and 2D SVG (`happy`, `big_smile`, `wink`, `sleepy`, `bored`, `doubtful`, `sad`, `angry`, `surprised`, `in_love`, `tongue_out`, `worried`, `dizzy`, `celebrate` crown, `low_battery`, `thinking`, `talking`, `fanning`).
+- **Poses, Blink Transitions & Reactions (`src/components/sparky/SparkyCharacterLayer.tsx`, `src/state/useSparkyLiveStore.ts`):**
+  - Added smooth `~150ms` blink transitions when changing faces, autonomous idle blinking, cursor proximity gaze/head tracking (`< 320px`), reduced-motion static rendering, `document.hidden` frame pausing, and gentle corner edge patrol walks.
+  - Wired app triggers: happy jump on first clean working circuit, `worried` pointing on Checker errors (with ask-first single-undo fix), `fanning` near hot/burned parts, `celebrating` crown on Sparky Builder completion and badge unlocks, `doubtful` while chat/builder are thinking, `low_battery` on Sparky Cloud daily quota exhaustion, and `sleeping` after `45s` idle.
+- **Controls & Showcase (`src/components/sparky/SparkyControlMenu.tsx`, `src/components/sparky/SparkyShowcaseSheet.tsx`):** Added explicit single-line `Shown`/`Hidden` and `Sound On`/`Sound Off` toggles, bounded menu scroll height (`max-h-[calc(100vh-6rem)]`), and lazy showcase routes (`?sparkyShowcase=1|extra|faces|lite`) for visual inspection.
 
-### Production Build, PWA, Web Worker, Lite Mode & Safety
-- Configured GitHub Pages `base` + chunk splitting (`vite.config.ts`) and lazy-loaded heavy drawers (`CodeEditorDrawer`, `OscilloscopePanel`, `MentorChatDrawer`, `ResultReportModal`, `LandingGalleryModal`, `ProfileBadgesModal`) in `src/app/App.tsx`, trimming initial `index-*.js` from `5,454.73 kB` down to `~211 kB`.
-- Added Web Worker MNA offloading (`src/workers/simWorker.ts`, `simWorkerClient.ts`), automatic + manual **Lite Mode**, 100-part/200-wire stress coverage (`tests/releaseReadiness.test.ts`), offline PWA assets (`public/sw.js`, `public/manifest.webmanifest`, `public/icon.svg`), React `ErrorBoundary`, Settings/Privacy/Feedback modal (`SettingsPrivacyModal.tsx`), 4-step `WelcomeTourModal.tsx` with ready first-visit example, and updated `README.md`.
-
-### Workspace Cleanup
-- Made **Parts Shelf** (`B`/`P`, auto-closes on drop or `Esc`, remembers search/category/favorites) and single **Info / Checker** drawer (`I`, badge count on button, opt-in auto-open on part select in Settings) floating `.glass-popover` overlays so the canvas expands to **`1190 × 594 px`** (`93%` width at `1280×800`) with zero layout jumps.
-- Removed duplicate `Scope`, `Code`, `Serial`, and `Sparky` buttons from `BottomDock.tsx` (kept solely in `SpatialSideRail.tsx` + `Undo` in bottom dock), moved the **`+` Radial Quick Dial** into the left toolbar without the faint dotted SVG arc, and added full keyboard shortcuts (`tests/workspaceCleanup.test.ts`).
+### 2. Earlier Completed Baseline Included in This Commit
+- **Level-2 Component Expansion (`+178` researched parts -> `371` total parts, `228` `.md` notes in `docs/parts-research/`)**: Full researched boards/MCUs, sensors with sliders, displays, drivers, power/BMS, actuators, wireless/comm modules, passives/discretes, and lab tools with `Full`/`Simplified`/`Visual` quality tags, Favorites, Recents, and Inspector datasheet notes.
+- **Sparky Voice, Sparky Builder & Sparky Live Call:** Web Speech API TTS/STT controls, quiet modes, agentic plan-approve-build-verify flow, mini-games, and Three.js/2D Lite HUD.
 
 ---
 
 ## Half Done
-- None — Stage 8, release optimization, and workspace cleanup deliverables are code-complete and verified cleanly.
+- None.
 
 ---
 
-## Known Bugs / Minor Polish Notes
-1. **Behavioral Models vs. Full Silicon:** Advanced boards/wireless/display ICs use simplified steady-state/behavioral pin models (disclosed in `pinoutNote`).
-2. **Placeholder Repo Links:** `README.md` live demo link and `SettingsPrivacyModal.tsx` `FEEDBACK_ISSUE_URL` still use `<your-username>` / `OWNER` placeholders until finalized after Pages goes live.
-3. **Node Test Warning:** Vitest logs a harmless Node `--localstorage-file` experimental warning during store initialization in tests.
+## Known Bugs / Technical Notes
+1. **Zustand v5 + SSR Vitest Behavior:** In Node `react-dom/server` tests (`renderToStaticMarkup`), Zustand's `useSyncExternalStore` reads `getInitialState()`, so live store mutations for React overlays are verified via direct store + prop-driven component tests in `tests/sparkyLive.test.ts` alongside live headless Chromium checks (`0` console errors, `0` uncaught page errors).
+2. **Simplified Component Models:** High-complexity digital buses/MCUs are tagged `Simplified` (mechanical helpers tagged `Visual`); `triac-dimmer`, `zmpt101b-ac`, and `pzem004t-meter` strictly enforce low-voltage (`<=24V`) educational lab safety diagnostics.
 
 ---
 
 ## Exact Next Step
-Review the closed/open workspace cleanup and live GitHub Pages deployment (`https://tejaskillerop.github.io/CircuitForge/`), replace the `OWNER`/`<your-username>` placeholders in `README.md` and `SettingsPrivacyModal.tsx`, and collect feedback from initial testers.
+1. Review the committed changes and test Sparky poses (`?sparkyShowcase=1` and normal canvas) locally if desired.
+2. Push to GitHub by hand (`git push origin main`) and confirm the GitHub Actions Pages deployment passes cleanly.

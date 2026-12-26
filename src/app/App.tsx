@@ -14,6 +14,7 @@ import { CircuitCanvas } from '@/components/canvas/CircuitCanvas';
 import { RightInspector } from '@/components/inspector/RightInspector';
 import { BottomDock } from '@/components/layout/BottomDock';
 import { TOUR_STORAGE_KEY } from '@/components/onboarding/WelcomeTourModal';
+import { startProactiveVoiceMonitor } from '@/mentor/proactiveVoice';
 
 const CodeEditorDrawer = lazy(() =>
   import('@/components/code/CodeEditorDrawer').then((m) => ({ default: m.CodeEditorDrawer }))
@@ -41,6 +42,21 @@ const LandingGalleryModal = lazy(() =>
 );
 const WelcomeTourModal = lazy(() =>
   import('@/components/onboarding/WelcomeTourModal').then((m) => ({ default: m.WelcomeTourModal }))
+);
+const SparkyCharacterLayer = lazy(() =>
+  import('@/components/sparky/SparkyCharacterLayer').then((m) => ({ default: m.SparkyCharacterLayer }))
+);
+const SparkyLiveHud = lazy(() =>
+  import('@/components/sparky/SparkyLiveHud').then((m) => ({ default: m.SparkyLiveHud }))
+);
+const SparkyGamesModal = lazy(() =>
+  import('@/components/sparky/SparkyGamesModal').then((m) => ({ default: m.SparkyGamesModal }))
+);
+const SparkyControlMenu = lazy(() =>
+  import('@/components/sparky/SparkyControlMenu').then((m) => ({ default: m.SparkyControlMenu }))
+);
+const SparkyShowcaseSheet = lazy(() =>
+  import('@/components/sparky/SparkyShowcaseSheet').then((m) => ({ default: m.SparkyShowcaseSheet }))
 );
 const SettingsPrivacyModal = lazy(() =>
   import('@/components/safety/SettingsPrivacyModal').then((m) => ({
@@ -138,8 +154,25 @@ export const App: React.FC = () => {
     };
 
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    const stopProactiveVoice = startProactiveVoiceMonitor();
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      stopProactiveVoice();
+    };
   }, []);
+
+  const showcaseMode =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('sparkyShowcase')
+      : null;
+
+  if (showcaseMode) {
+    return (
+      <Suspense fallback={null}>
+        <SparkyShowcaseSheet mode={showcaseMode} />
+      </Suspense>
+    );
+  }
 
   return (
     <div
@@ -191,6 +224,10 @@ export const App: React.FC = () => {
 
       {/* Lazy-loaded heavy overlays (only downloaded & mounted when opened) */}
       <Suspense fallback={null}>
+        <SparkyCharacterLayer />
+        <SparkyLiveHud />
+        <SparkyGamesModal />
+        <SparkyControlMenu />
         {isCodeDrawerOpen && <CodeEditorDrawer />}
         {isSerialOpen && <SerialMonitorPanel />}
         {isScopeOpen && <OscilloscopePanel />}

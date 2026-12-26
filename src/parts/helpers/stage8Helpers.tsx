@@ -338,7 +338,11 @@ export function GrittyBoardBody({
         strokeWidth={0.9}
         strokeDasharray="3 2"
       />
-      {/* Mounting holes / screws */}
+      {/* Subtle copper trace lines + slotted brass mounting screws */}
+      <g stroke="rgba(255,255,255,0.14)" strokeWidth={1} fill="none">
+        <line x1={18} y1={height / 2} x2={width / 2 - 22} y2={height / 2} />
+        <line x1={width / 2 + 22} y1={height / 2} x2={width - 18} y2={height / 2} />
+      </g>
       {[
         [13, 13],
         [width - 13, 13],
@@ -346,8 +350,9 @@ export function GrittyBoardBody({
         [width - 13, height - 13],
       ].map(([cx, cy], i) => (
         <g key={i}>
-          <circle cx={cx} cy={cy} r={3.6} fill="#334155" stroke="#0f172a" strokeWidth={1.1} />
-          <circle cx={cx} cy={cy} r={1.6} fill="#facc15" opacity={0.85} />
+          <circle cx={cx} cy={cy} r={4.2} fill="#475569" stroke="#0b0e14" strokeWidth={1.4} />
+          <circle cx={cx} cy={cy} r={2.3} fill="#d97706" stroke="#0b0e14" strokeWidth={0.9} />
+          <line x1={cx - 1.6} y1={cy - 1.6} x2={cx + 1.6} y2={cy + 1.6} stroke="#0b0e14" strokeWidth={1} />
         </g>
       ))}
       {hasUsb && (

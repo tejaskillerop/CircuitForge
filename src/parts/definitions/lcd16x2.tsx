@@ -108,37 +108,47 @@ export const lcd16x2Part: PartDefinition<Lcd16x2Props> = {
     const labels = ['VSS', 'VDD', 'V0', 'RS', 'RW', 'E', 'D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'A+', 'K-'];
     return (
       <g>
-        <rect x="4" y="6" width="252" height="104" rx="10" fill="#065f46" stroke="rgba(255,255,255,0.45)" strokeWidth="1.3" />
-        {/* 16-pin header bar */}
-        <rect x="18" y="1" width="224" height="12" rx="3" fill="#0f172a" stroke="#334155" strokeWidth="1" />
+        {/* Matte Green HD44780 PCB + Corner M2.5 Brass Mounting Holes */}
+        <rect x="4" y="6" width="252" height="104" rx="5" fill="#14532d" stroke="#0b0e14" strokeWidth="2.4" />
+        {[[12, 14], [248, 14], [12, 102], [248, 102]].map(([mx, my], i) => (
+          <g key={i}>
+            <circle cx={mx} cy={my} r="4.5" fill="#d97706" stroke="#0b0e14" strokeWidth="1.2" />
+            <circle cx={mx} cy={my} r="2.2" fill="#0f172a" />
+          </g>
+        ))}
+
+        {/* 16-Pin Top Header Bar */}
+        <rect x="18" y="0" width="224" height="11" rx="2" fill="#11151c" stroke="#0b0e14" strokeWidth="1.6" />
         {labels.map((lbl, idx) => (
           <text
             key={lbl}
             x={25 + idx * 14}
-            y="22"
+            y="21"
             textAnchor="middle"
-            fill={idx === 0 || idx === 15 ? '#5eead4' : idx === 1 || idx === 14 ? '#fdba74' : '#cbd5e1'}
-            fontSize="5"
+            fill={idx === 0 || idx === 15 ? '#5eead4' : idx === 1 || idx === 14 ? '#fb923c' : '#e2e8f0'}
+            fontSize="4.8"
+            fontWeight="700"
             fontFamily="JetBrains Mono, monospace"
           >
             {lbl}
           </text>
         ))}
-        {/* Bezel & LCD Active Panel */}
-        <rect x="18" y="28" width="224" height="72" rx="6" fill="#0f172a" stroke="#475569" strokeWidth="1.4" />
+
+        {/* Stamped Charcoal Metal Retaining Frame & Active LCD Glass */}
+        <rect x="16" y="27" width="228" height="75" rx="4" fill="#181b20" stroke="#0b0e14" strokeWidth="2" />
+        <rect x="22" y="32" width="216" height="65" rx="2" fill="#090d16" stroke="#334155" strokeWidth="1" />
         <rect
           x="26"
-          y="34"
+          y="35"
           width="208"
-          height="60"
-          rx="4"
-          fill={powered ? (lit ? '#38bdf8' : '#0ea5e9') : '#1e3a4a'}
-          fillOpacity={powered ? 0.9 : 0.65}
+          height="59"
+          rx="2"
+          fill={powered ? (lit ? '#38bdf8' : '#0284c7') : '#1c2c38'}
         />
-        <text x="36" y="57" fill={powered ? '#0f172a' : '#475569'} fontSize="13.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        <text x="34" y="58" fill={powered ? '#0f172a' : '#475569'} fontSize="13.2" fontWeight="800" fontFamily="JetBrains Mono, monospace">
           {String(instance.props.line1 ?? 'CircuitForge    ').slice(0, 16)}
         </text>
-        <text x="36" y="80" fill={powered ? '#0f172a' : '#475569'} fontSize="13.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        <text x="34" y="81" fill={powered ? '#0f172a' : '#475569'} fontSize="13.2" fontWeight="800" fontFamily="JetBrains Mono, monospace">
           {String(instance.props.line2 ?? 'Ready           ').slice(0, 16)}
         </text>
       </g>

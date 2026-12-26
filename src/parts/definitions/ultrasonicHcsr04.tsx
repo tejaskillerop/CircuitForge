@@ -102,23 +102,32 @@ export const ultrasonicHcsr04Part: PartDefinition<UltrasonicProps> = {
   renderSvg: ({ instance }) => (
     <g>
       {[30, 50, 70, 90].map((x) => (
-        <line key={x} x1={x} y1="62" x2={x} y2="85" stroke="#cbd5e1" strokeWidth="2.8" strokeLinecap="round" />
+        <g key={x}>
+          <line x1={x} y1="62" x2={x} y2="85" stroke="#0b0e14" strokeWidth="5" strokeLinecap="round" />
+          <line x1={x} y1="62" x2={x} y2="85" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" />
+        </g>
       ))}
-      <rect x="6" y="6" width="108" height="58" rx="9" fill="#1d4ed8" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" />
-      {/* Dual aluminum transducer barrels */}
-      <circle cx="32" cy="34" r="18" fill="#cbd5e1" stroke="#64748b" strokeWidth="1.4" />
-      <circle cx="32" cy="34" r="12" fill="#334155" />
-      <circle cx="88" cy="34" r="18" fill="#cbd5e1" stroke="#64748b" strokeWidth="1.4" />
-      <circle cx="88" cy="34" r="12" fill="#334155" />
-      {/* 4 MHz oscillator crystal */}
-      <rect x="52" y="13" width="16" height="8" rx="3" fill="#e2e8f0" />
-      <text x="60" y="39" textAnchor="middle" fill="#ffffff" fontSize="7" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+      <rect x="6" y="6" width="108" height="58" rx="4" fill="#1e3a8a" stroke="#0b0e14" strokeWidth="2.4" />
+      <circle cx="12" cy="12" r="2.8" fill="#d97706" stroke="#0b0e14" strokeWidth="1" />
+      <circle cx="108" cy="12" r="2.8" fill="#d97706" stroke="#0b0e14" strokeWidth="1" />
+      <circle cx="12" cy="58" r="2.8" fill="#d97706" stroke="#0b0e14" strokeWidth="1" />
+      <circle cx="108" cy="58" r="2.8" fill="#d97706" stroke="#0b0e14" strokeWidth="1" />
+      {/* Dual Stamped Aluminum Mesh Transducer Barrels (T & R) */}
+      <circle cx="32" cy="35" r="18" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="2.2" />
+      <circle cx="32" cy="35" r="12.5" fill="#1e293b" stroke="#0b0e14" strokeWidth="1.4" />
+      <circle cx="32" cy="35" r="4" fill="#475569" />
+      <circle cx="88" cy="35" r="18" fill="#cbd5e1" stroke="#0b0e14" strokeWidth="2.2" />
+      <circle cx="88" cy="35" r="12.5" fill="#1e293b" stroke="#0b0e14" strokeWidth="1.4" />
+      <circle cx="88" cy="35" r="4" fill="#475569" />
+      {/* 4.000 MHz Metal Oscillator Crystal */}
+      <rect x="50" y="12" width="20" height="8.5" rx="3" fill="#e2e8f0" stroke="#0b0e14" strokeWidth="1.5" />
+      <text x="60" y="38" textAnchor="middle" fill="#fde047" fontSize="6.8" fontWeight="800" fontFamily="JetBrains Mono, monospace">
         {instance.props.distanceCm}cm
       </text>
-      <text x="30" y="77" textAnchor="middle" fill="#fb923c" fontSize="5.8" fontWeight="700">VCC</text>
-      <text x="50" y="77" textAnchor="middle" fill="#cbd5e1" fontSize="5.8" fontWeight="700">TRIG</text>
-      <text x="70" y="77" textAnchor="middle" fill="#38bdf8" fontSize="5.8" fontWeight="700">ECHO</text>
-      <text x="90" y="77" textAnchor="middle" fill="#2dd4bf" fontSize="5.8" fontWeight="700">GND</text>
+      <text x="30" y="77" textAnchor="middle" fill="#fb923c" fontSize="5.8" fontWeight="800">VCC</text>
+      <text x="50" y="77" textAnchor="middle" fill="#e2e8f0" fontSize="5.8" fontWeight="800">TRIG</text>
+      <text x="70" y="77" textAnchor="middle" fill="#38bdf8" fontSize="5.8" fontWeight="800">ECHO</text>
+      <text x="90" y="77" textAnchor="middle" fill="#2dd4bf" fontSize="5.8" fontWeight="800">GND</text>
     </g>
   ),
 };
