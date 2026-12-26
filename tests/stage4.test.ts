@@ -281,7 +281,7 @@ describe('Stage 4: Mentor Context Reader & Offline AI Engine', () => {
 
       const cleared = clearMentorApiKey();
       expect(cleared.apiKey).toBe('');
-      expect(cleared.provider).toBe('offline');
+      expect(cleared.provider).toBe('hosted');
 
       // Missing key returns clear MISSING_KEY notice
       const analysis = analyzeMentorContext();

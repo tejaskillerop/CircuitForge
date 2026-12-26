@@ -114,14 +114,14 @@ export const SettingsPrivacyModal: React.FC<SettingsPrivacyModalProps> = ({
             <span>Privacy &amp; Offline Guarantee</span>
           </div>
           <p className="leading-relaxed">
-            No circuit data, sketches, or API keys ever leave your browser, except prompts you
-            explicitly send to your chosen AI provider (Gemini / OpenAI-compatible).
+            No circuit data or sketches leave your browser except questions you ask Sparky over
+            our privacy-safe proxy (zero personal logs) or your optional own key.
           </p>
           <div className="flex items-start gap-2 pt-1 text-[11px] text-[var(--text-muted)]">
             <WifiOff className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
-              Simulator, 169 parts, and Arduino execution work offline after first visit. Sparky AI
-              chat requires an active internet connection and your own API key.
+              Simulator, 169 parts, and Arduino execution work offline after first visit. Sparky
+              automatically falls back to offline basic checks whenever you have no connection.
             </span>
           </div>
           {!speechSupported && (

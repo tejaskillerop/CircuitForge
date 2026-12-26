@@ -1,4 +1,5 @@
 import { WireEndpoint } from '@/parts/types';
+import { isSparkyProxyConfigured, SPARKY_PROXY_URL } from '@/config/sparky';
 import { getCircuitMentorSnapshot } from './mentorHook';
 import { analyzeMentorContext, findPartHighlight, MentorContextAnalysis } from './contextReader';
 import { calculateLedBurnout } from './burnoutCalculator';
@@ -6,13 +7,15 @@ import { buildQuickFixForDiagnostic, MentorQuickFix } from './fixActions';
 import { generateFreshProjectIdeas } from './ideaGenerator';
 import { findTeachingGuideForQuery } from './teachingGuide';
 
-export type MentorProviderKind = 'offline' | 'gemini' | 'groq' | 'openrouter' | 'openai';
+export type MentorProviderKind = 'hosted' | 'offline' | 'gemini' | 'groq' | 'openrouter' | 'openai';
 
 export interface MentorAISettings {
   provider: MentorProviderKind;
   apiKey: string;
   baseUrl: string;
   model: string;
+  proxyUrl?: string;
+  explicitOffline?: boolean;
 }
 
 export interface ProviderPreset {
@@ -25,9 +28,17 @@ export interface ProviderPreset {
 }
 
 export const PROVIDER_PRESETS: Record<MentorProviderKind, ProviderPreset> = {
+  hosted: {
+    id: 'hosted',
+    label: 'Sparky Cloud (Automatic, No Key Required)',
+    defaultBaseUrl: '',
+    defaultModel: 'gemini-flash-latest',
+    freeKeyGuideUrl: '',
+    freeKeyNote: 'Included automatically for all students, with instant offline fallback if quota runs out.',
+  },
   offline: {
     id: 'offline',
-    label: 'Basic Checks (No API Key)',
+    label: 'Offline Basic Checks Only',
     defaultBaseUrl: '',
     defaultModel: '',
     freeKeyGuideUrl: '',
@@ -35,15 +46,15 @@ export const PROVIDER_PRESETS: Record<MentorProviderKind, ProviderPreset> = {
   },
   gemini: {
     id: 'gemini',
-    label: 'Google Gemini (Free Tier Available)',
+    label: 'Google Gemini (Own API Key)',
     defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-    defaultModel: 'gemini-2.0-flash',
+    defaultModel: 'gemini-flash-latest',
     freeKeyGuideUrl: 'https://aistudio.google.com/apikey',
     freeKeyNote: 'Visit Google AI Studio (aistudio.google.com/apikey), click "Create API key", and paste it below.',
   },
   groq: {
     id: 'groq',
-    label: 'Groq (OpenAI-Compatible, Fast Free Tier)',
+    label: 'Groq (OpenAI-Compatible, Own Key)',
     defaultBaseUrl: 'https://api.groq.com/openai/v1',
     defaultModel: 'llama-3.3-70b-versatile',
     freeKeyGuideUrl: 'https://console.groq.com/keys',
@@ -51,7 +62,7 @@ export const PROVIDER_PRESETS: Record<MentorProviderKind, ProviderPreset> = {
   },
   openrouter: {
     id: 'openrouter',
-    label: 'OpenRouter (OpenAI-Compatible)',
+    label: 'OpenRouter (OpenAI-Compatible, Own Key)',
     defaultBaseUrl: 'https://openrouter.ai/api/v1',
     defaultModel: 'google/gemini-2.0-flash-001',
     freeKeyGuideUrl: 'https://openrouter.ai/keys',
@@ -70,10 +81,11 @@ export const PROVIDER_PRESETS: Record<MentorProviderKind, ProviderPreset> = {
 const SETTINGS_KEY = 'circuitforge.mentor.settings.v1';
 
 export const DEFAULT_MENTOR_SETTINGS: MentorAISettings = {
-  provider: 'offline',
+  provider: 'hosted',
   apiKey: '',
   baseUrl: PROVIDER_PRESETS.gemini.defaultBaseUrl,
   model: PROVIDER_PRESETS.gemini.defaultModel,
+  proxyUrl: '',
 };
 
 export function loadMentorSettings(): MentorAISettings {
@@ -81,14 +93,20 @@ export function loadMentorSettings(): MentorAISettings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_MENTOR_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<MentorAISettings>;
-    const provider: MentorProviderKind =
+    const hasKey = typeof parsed.apiKey === 'string' && parsed.apiKey.trim().length > 0;
+    let provider: MentorProviderKind = 'hosted';
+    if (
       parsed.provider === 'gemini' ||
       parsed.provider === 'groq' ||
       parsed.provider === 'openrouter' ||
-      parsed.provider === 'openai' ||
-      parsed.provider === 'offline'
-        ? parsed.provider
-        : 'offline';
+      parsed.provider === 'openai'
+    ) {
+      provider = parsed.provider;
+    } else if (parsed.provider === 'offline' && parsed.explicitOffline) {
+      provider = 'offline';
+    } else if (parsed.provider === 'hosted' || !hasKey) {
+      provider = 'hosted';
+    }
     const preset = PROVIDER_PRESETS[provider];
     return {
       provider,
@@ -101,6 +119,8 @@ export function loadMentorSettings(): MentorAISettings {
         typeof parsed.model === 'string' && parsed.model.trim()
           ? parsed.model
           : preset.defaultModel,
+      proxyUrl: typeof parsed.proxyUrl === 'string' ? parsed.proxyUrl : '',
+      explicitOffline: Boolean(parsed.explicitOffline),
     };
   } catch {
     return DEFAULT_MENTOR_SETTINGS;
@@ -117,7 +137,12 @@ export function saveMentorSettings(settings: MentorAISettings): void {
 
 export function clearMentorApiKey(): MentorAISettings {
   const current = loadMentorSettings();
-  const next: MentorAISettings = { ...current, apiKey: '', provider: 'offline' };
+  const next: MentorAISettings = {
+    ...current,
+    apiKey: '',
+    provider: 'hosted',
+    explicitOffline: false,
+  };
   saveMentorSettings(next);
   return next;
 }
@@ -138,7 +163,15 @@ export interface MentorReply {
   };
   quickFix?: MentorQuickFix | null;
   source: 'basic-checks' | MentorProviderKind;
-  errorCode?: 'MISSING_KEY' | 'INVALID_KEY' | 'RATE_LIMITED' | 'NETWORK_ERROR';
+  fallbackNotice?: string;
+  errorCode?:
+    | 'MISSING_KEY'
+    | 'INVALID_KEY'
+    | 'RATE_LIMITED'
+    | 'ORIGIN_BLOCKED'
+    | 'PROXY_DOWN'
+    | 'PROXY_UNCONFIGURED'
+    | 'NETWORK_ERROR';
 }
 
 export interface MentorPromptRequest {
@@ -246,7 +279,7 @@ export function buildBasicChecksReply(req: MentorPromptRequest): MentorReply {
   ) {
     const ideaSet = generateFreshProjectIdeas(snapshot, ideaTracker);
     return {
-      text: `${ideaSet.headline}\n\n*(Basic Checks mode — paste a free Gemini or Groq key in Settings ⚙ to brainstorm custom code & schematics interactively.)*`,
+      text: `${ideaSet.headline}\n\n*(Answering via **Offline Basic Checks**.)*`,
       upgrades: ideaSet.ideas,
       source: 'basic-checks',
     };
@@ -355,7 +388,7 @@ export function buildBasicChecksReply(req: MentorPromptRequest): MentorReply {
   // 7. Standby vs Live readings summary
   if (!snapshot.isRunning) {
     return {
-      text: `I see **${snapshot.parts.length} parts** and **${snapshot.wires.length} wires**, currently in **Standby**. Flip **RUN** at the top so I can read real currents and voltages — or add a free Gemini/Groq key in Settings (⚙) for full conversational mentoring.`,
+      text: `I see **${snapshot.parts.length} parts** and **${snapshot.wires.length} wires**, currently in **Standby**. Flip **RUN** at the top so I can measure real currents and voltages!`,
       source: 'basic-checks',
     };
   }
@@ -367,7 +400,7 @@ export function buildBasicChecksReply(req: MentorPromptRequest): MentorReply {
     .join('\n');
 
   return {
-    text: `**Live Circuit Telemetry ("${snapshot.projectName}")** — 0 errors:\n${readings}\n\n*(Running **Basic Checks** offline mode. Paste a free Gemini or Groq key in Settings ⚙ to chat freely about theory, code, or custom experiments!)*`,
+    text: `**Live Circuit Telemetry ("${snapshot.projectName}")** — 0 errors:\n${readings}`,
     highlight: partHighlight ?? undefined,
     source: 'basic-checks',
   };
@@ -631,16 +664,177 @@ export class OpenAICompatibleProvider implements MentorLLMProvider {
         source: this.settings.provider,
       });
     } catch {
+      return fallbackToBasicChecks(
+        req,
+        `Couldn't reach **${this.name}** right now, so here is what I found using **Offline Basic Checks**:`,
+        'NETWORK_ERROR'
+      );
+    }
+  }
+}
+
+function fallbackToBasicChecks(
+  req: MentorPromptRequest,
+  notice: string,
+  errorCode: MentorReply['errorCode']
+): MentorReply {
+  const offline = buildBasicChecksReply(req);
+  const combinedText = `${notice}\n\n${offline.text}`;
+  req.onChunk?.(combinedText);
+  return {
+    ...offline,
+    text: combinedText,
+    fallbackNotice: notice,
+    source: 'basic-checks',
+    errorCode,
+  };
+}
+
+export class HostedProxyMentorProvider implements MentorLLMProvider {
+  id: MentorProviderKind = 'hosted';
+  name = 'Sparky Cloud Mentor';
+
+  constructor(private settings: MentorAISettings) {}
+
+  private getEndpoint(): string {
+    return (this.settings.proxyUrl || SPARKY_PROXY_URL).trim();
+  }
+
+  isConfigured(): boolean {
+    return isSparkyProxyConfigured(this.getEndpoint());
+  }
+
+  async generateReply(req: MentorPromptRequest): Promise<MentorReply> {
+    const trimmed = req.userMessage.trim();
+    if (!trimmed) {
       return {
-        text: `Could not reach **${this.name}**. Check your Base URL, internet connection, or switch to **Basic Checks (No API Key)**.`,
+        text: 'Ask me any question about your circuit and I will help right away!',
         source: 'basic-checks',
-        errorCode: 'NETWORK_ERROR',
       };
+    }
+
+    if (trimmed.length > 1500) {
+      return fallbackToBasicChecks(
+        req,
+        'Your question was a little too long for cloud Sparky, so I answered using **Offline Basic Checks** instead:',
+        'PROXY_DOWN'
+      );
+    }
+
+    const endpoint = this.getEndpoint();
+    if (!isSparkyProxyConfigured(endpoint)) {
+      return fallbackToBasicChecks(
+        req,
+        "Sparky's shared cloud mentor isn't connected yet, so here is my instant analysis using **Offline Basic Checks**:",
+        'PROXY_UNCONFIGURED'
+      );
+    }
+
+    let circuitState: unknown = {};
+    try {
+      circuitState = JSON.parse(req.analysis.llmContextPayload);
+    } catch {
+      circuitState = { summary: req.analysis.summaryText };
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 22000);
+
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userMessage: trimmed,
+          history: (req.history ?? []).slice(-12),
+          circuitState,
+        }),
+      });
+      clearTimeout(timeoutId);
+
+      if (!res.ok) {
+        if (res.status === 429) {
+          let scope = 'minute';
+          try {
+            const payload = (await res.json()) as { scope?: string };
+            if (payload.scope === 'day') scope = 'day';
+          } catch {
+            // Ignore malformed rate-limit body
+          }
+          const quotaNotice =
+            scope === 'day'
+              ? "Sparky's free daily cloud quota has run out for today, so I switched to **Offline Basic Checks** to keep helping:"
+              : "Lots of students are chatting with Sparky right now, so I switched to **Offline Basic Checks** for a moment:";
+          return fallbackToBasicChecks(req, quotaNotice, 'RATE_LIMITED');
+        }
+
+        if (res.status === 403) {
+          return fallbackToBasicChecks(
+            req,
+            "Sparky's cloud mentor only accepts requests from the official CircuitForge site or localhost, so I switched to **Offline Basic Checks**:",
+            'ORIGIN_BLOCKED'
+          );
+        }
+
+        return fallbackToBasicChecks(
+          req,
+          "Sparky's cloud mentor is taking a quick breather right now, so I switched to **Offline Basic Checks**:",
+          'PROXY_DOWN'
+        );
+      }
+
+      let fullText = '';
+      if (res.body) {
+        await readSseStream(res.body, (payload) => {
+          try {
+            const parsed = JSON.parse(payload) as {
+              text?: string;
+              candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+            };
+            const chunk =
+              parsed.text ?? parsed.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (chunk) {
+              fullText += chunk;
+              req.onChunk?.(fullText);
+            }
+          } catch {
+            // Ignore partial JSON chunk
+          }
+        });
+      }
+
+      if (!fullText.trim()) {
+        return fallbackToBasicChecks(
+          req,
+          "Sparky's cloud mentor didn't finish its reply, so here is my answer using **Offline Basic Checks**:",
+          'PROXY_DOWN'
+        );
+      }
+
+      return attachGroundingExtras(req, {
+        text: fullText.trim(),
+        source: 'hosted',
+      });
+    } catch (err) {
+      const timedOut = err instanceof Error && err.name === 'AbortError';
+      return fallbackToBasicChecks(
+        req,
+        timedOut
+          ? "Sparky's cloud mentor took too long to respond, so I switched to **Offline Basic Checks**:"
+          : "Sparky's cloud mentor is temporarily unreachable, so I switched to **Offline Basic Checks**:",
+        'PROXY_DOWN'
+      );
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 }
 
 export function createMentorProvider(settings: MentorAISettings): MentorLLMProvider {
+  if (settings.provider === 'hosted') {
+    return new HostedProxyMentorProvider(settings);
+  }
   if (settings.provider === 'gemini') {
     return new GeminiMentorProvider(settings);
   }

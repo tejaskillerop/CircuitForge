@@ -28,7 +28,7 @@ const STEPS = [
   {
     title: '4. Private, Fast & Offline-Ready',
     icon: ShieldCheck,
-    body: 'Your circuits stay 100% in your browser and load offline after the first visit. Sparky AI chat is optional and uses your own API key over the internet.',
+    body: 'Your circuits stay in your browser and load offline after the first visit. Sparky AI works right away over our secure proxy, with offline basic checks as backup.',
   },
 ];
 

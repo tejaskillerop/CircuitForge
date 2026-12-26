@@ -3,6 +3,9 @@ import { motion, useReducedMotion } from 'framer-motion';
 import {
   AlertCircle,
   Award,
+  ChevronDown,
+  ChevronRight,
+  Cloud,
   Crosshair,
   ExternalLink,
   KeyRound,
@@ -119,6 +122,7 @@ export const MentorChatDrawer: React.FC = () => {
 
   const [settings, setSettings] = useState<MentorAISettings>(() => loadMentorSettings());
   const [showSettings, setShowSettings] = useState(false);
+  const [showAdvancedKeySettings, setShowAdvancedKeySettings] = useState(false);
   const [input, setInput] = useState('');
   const [isThinking, setIsThinking] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -178,6 +182,7 @@ export const MentorChatDrawer: React.FC = () => {
       provider,
       baseUrl: preset.defaultBaseUrl,
       model: preset.defaultModel,
+      explicitOffline: provider === 'offline',
     });
   };
 
@@ -244,16 +249,22 @@ export const MentorChatDrawer: React.FC = () => {
   if (!isOpen) return null;
 
   const hasKey = Boolean(settings.apiKey.trim());
-  const isAiActive = settings.provider !== 'offline' && hasKey;
-  const modeBadge = isAiActive
-    ? settings.provider === 'gemini'
-      ? `Gemini • ${settings.model}`
-      : settings.provider === 'groq'
-      ? `Groq • ${settings.model}`
-      : settings.provider === 'openrouter'
-      ? `OpenRouter • ${settings.model}`
-      : `LLM • ${settings.model}`
-    : 'Basic Checks (Offline)';
+  const isCustomKeyActive =
+    settings.provider !== 'hosted' && settings.provider !== 'offline' && hasKey;
+  const isOfflineOnly = settings.provider === 'offline';
+  const lastMentorReply = [...messages]
+    .reverse()
+    .find((m) => m.role === 'mentor' && m.reply)?.reply;
+  const isOfflineFallbackActive =
+    isOfflineOnly ||
+    (settings.provider === 'hosted' &&
+      Boolean(lastMentorReply?.fallbackNotice));
+
+  const modeBadge = isCustomKeyActive
+    ? `Custom • ${settings.model}`
+    : isOfflineFallbackActive
+    ? 'Offline Checks'
+    : 'Sparky Cloud';
 
   const activePreset = PROVIDER_PRESETS[settings.provider];
 
@@ -272,9 +283,9 @@ export const MentorChatDrawer: React.FC = () => {
                 <h3 className="text-sm font-semibold text-[var(--text-primary)]">Sparky</h3>
                 <span
                   className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                    isAiActive
-                      ? 'border-teal-500/40 bg-teal-500/20 text-teal-950 dark:text-teal-200'
-                      : 'border-orange-400/40 bg-orange-500/20 text-orange-950 dark:text-orange-200'
+                    isOfflineFallbackActive
+                      ? 'border-orange-400/40 bg-orange-500/20 text-orange-950 dark:text-orange-200'
+                      : 'border-teal-500/40 bg-teal-500/20 text-teal-950 dark:text-teal-200'
                   }`}
                 >
                   {modeBadge}
@@ -317,106 +328,133 @@ export const MentorChatDrawer: React.FC = () => {
           </div>
         </div>
 
-        {/* Invitation Banner when using offline Basic Checks */}
-        {!isAiActive && !showSettings && (
-          <button
-            type="button"
-            onClick={() => setShowSettings(true)}
-            className="mb-2 flex items-center justify-between gap-2 rounded-2xl border border-orange-400/35 bg-orange-500/10 px-3 py-1.5 text-left text-[11px] text-[var(--text-primary)] transition hover:bg-orange-500/20"
-          >
-            <span className="flex items-center gap-1.5">
-              <KeyRound className="h-3.5 w-3.5 shrink-0 text-orange-500" />
-              <span>Basic checks active — add a free Gemini/Groq key for full AI chat</span>
-            </span>
-            <span className="shrink-0 font-semibold text-orange-700 dark:text-orange-300">
-              Setup →
-            </span>
-          </button>
-        )}
-
-        {/* BYOK Settings Panel */}
+        {/* Settings Panel (Cloud by default; BYOK hidden behind Advanced link) */}
         {showSettings && (
-          <div className="glass-scroll mb-2.5 max-h-[260px] space-y-2 overflow-y-auto rounded-2xl border border-white/35 bg-white/45 p-3 text-xs dark:bg-slate-900/80">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-[var(--text-primary)]">
-                Bring Your Own AI Key (Local Only)
-              </span>
-              {hasKey && (
+          <div className="glass-scroll mb-2.5 max-h-[270px] space-y-2.5 overflow-y-auto rounded-2xl border border-white/35 bg-white/45 p-3 text-xs dark:bg-slate-900/80">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-teal-500" />
+                <div>
+                  <p className="font-semibold text-[var(--text-primary)]">
+                    Sparky Cloud Mentor
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
+                    Ready right away with no setup or API key. If the shared free quota runs out or
+                    you go offline, Sparky automatically uses Offline Basic Checks.
+                  </p>
+                </div>
+              </div>
+              {settings.provider !== 'hosted' && (
                 <button
                   type="button"
-                  onClick={() => setSettings(clearMentorApiKey())}
-                  className="text-[10px] font-medium text-rose-700 underline dark:text-rose-300"
+                  onClick={() => handleProviderChange('hosted')}
+                  className="shrink-0 rounded-full border border-teal-500/40 bg-teal-500/15 px-2.5 py-1 text-[10px] font-semibold text-teal-800 dark:text-teal-200"
                 >
-                  Clear Key
+                  Use Cloud
                 </button>
               )}
             </div>
 
-            <select
-              aria-label="Mentor AI provider"
-              value={settings.provider}
-              onChange={(e) => handleProviderChange(e.target.value as MentorProviderKind)}
-              className="glass-focus w-full rounded-xl border border-white/40 bg-white/65 px-2.5 py-1.5 text-xs text-slate-900 dark:bg-slate-800 dark:text-white"
-            >
-              <option value="gemini">{PROVIDER_PRESETS.gemini.label}</option>
-              <option value="groq">{PROVIDER_PRESETS.groq.label}</option>
-              <option value="openrouter">{PROVIDER_PRESETS.openrouter.label}</option>
-              <option value="openai">{PROVIDER_PRESETS.openai.label}</option>
-              <option value="offline">{PROVIDER_PRESETS.offline.label}</option>
-            </select>
+            <div className="border-t border-white/25 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowAdvancedKeySettings((v) => !v)}
+                aria-expanded={showAdvancedKeySettings}
+                className="flex w-full items-center justify-between text-left text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <KeyRound className="h-3.5 w-3.5 text-orange-500" />
+                  <span>Advanced (Use your own API key)</span>
+                </span>
+                {showAdvancedKeySettings ? (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5" />
+                )}
+              </button>
 
-            {settings.provider !== 'offline' && (
-              <div className="space-y-1.5">
-                <input
-                  type="password"
-                  value={settings.apiKey}
-                  onChange={(e) => updateSettings({ apiKey: e.target.value })}
-                  placeholder="Paste your API key (saved only in browser localStorage)"
-                  aria-label="API key"
-                  className="glass-focus w-full rounded-xl border border-white/40 bg-white/65 px-2.5 py-1.5 font-mono text-[11px] text-slate-900 dark:bg-slate-800 dark:text-white"
-                />
+              {showAdvancedKeySettings && (
+                <div className="mt-2.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-[var(--text-primary)]">
+                      Custom Provider Backup (Local Only)
+                    </span>
+                    {hasKey && (
+                      <button
+                        type="button"
+                        onClick={() => setSettings(clearMentorApiKey())}
+                        className="text-[10px] font-medium text-rose-700 underline dark:text-rose-300"
+                      >
+                        Clear Key &amp; Use Cloud
+                      </button>
+                    )}
+                  </div>
 
-                <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    type="text"
-                    value={settings.model}
-                    onChange={(e) => updateSettings({ model: e.target.value })}
-                    placeholder="Model ID"
-                    aria-label="Model ID"
-                    className="glass-focus rounded-xl border border-white/40 bg-white/65 px-2.5 py-1 font-mono text-[11px] text-slate-900 dark:bg-slate-800 dark:text-white"
-                  />
-                  <input
-                    type="text"
-                    value={settings.baseUrl}
-                    onChange={(e) => updateSettings({ baseUrl: e.target.value })}
-                    placeholder="API Base URL"
-                    aria-label="API Base URL"
-                    className="glass-focus rounded-xl border border-white/40 bg-white/65 px-2.5 py-1 font-mono text-[11px] text-slate-900 dark:bg-slate-800 dark:text-white"
-                  />
+                  <select
+                    aria-label="Mentor AI provider"
+                    value={settings.provider}
+                    onChange={(e) => handleProviderChange(e.target.value as MentorProviderKind)}
+                    className="glass-focus w-full rounded-xl border border-white/40 bg-white/65 px-2.5 py-1.5 text-xs text-slate-900 dark:bg-slate-800 dark:text-white"
+                  >
+                    <option value="hosted">{PROVIDER_PRESETS.hosted.label}</option>
+                    <option value="gemini">{PROVIDER_PRESETS.gemini.label}</option>
+                    <option value="groq">{PROVIDER_PRESETS.groq.label}</option>
+                    <option value="openrouter">{PROVIDER_PRESETS.openrouter.label}</option>
+                    <option value="openai">{PROVIDER_PRESETS.openai.label}</option>
+                    <option value="offline">{PROVIDER_PRESETS.offline.label}</option>
+                  </select>
+
+                  {settings.provider !== 'hosted' && settings.provider !== 'offline' && (
+                    <div className="space-y-1.5">
+                      <input
+                        type="password"
+                        value={settings.apiKey}
+                        onChange={(e) => updateSettings({ apiKey: e.target.value })}
+                        placeholder="Paste your API key (saved only in browser localStorage)"
+                        aria-label="API key"
+                        className="glass-focus w-full rounded-xl border border-white/40 bg-white/65 px-2.5 py-1.5 font-mono text-[11px] text-slate-900 dark:bg-slate-800 dark:text-white"
+                      />
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <input
+                          type="text"
+                          value={settings.model}
+                          onChange={(e) => updateSettings({ model: e.target.value })}
+                          placeholder="Model ID"
+                          aria-label="Model ID"
+                          className="glass-focus rounded-xl border border-white/40 bg-white/65 px-2.5 py-1 font-mono text-[11px] text-slate-900 dark:bg-slate-800 dark:text-white"
+                        />
+                        <input
+                          type="text"
+                          value={settings.baseUrl}
+                          onChange={(e) => updateSettings({ baseUrl: e.target.value })}
+                          placeholder="API Base URL"
+                          aria-label="API Base URL"
+                          className="glass-focus rounded-xl border border-white/40 bg-white/65 px-2.5 py-1 font-mono text-[11px] text-slate-900 dark:bg-slate-800 dark:text-white"
+                        />
+                      </div>
+
+                      <div className="rounded-xl border border-white/30 bg-white/30 p-2 text-[11px] leading-snug text-[var(--text-secondary)] dark:bg-black/25">
+                        <p className="font-semibold text-[var(--text-primary)]">
+                          Backup key note:
+                        </p>
+                        <p className="mt-0.5">{activePreset.freeKeyNote}</p>
+                        {activePreset.freeKeyGuideUrl && (
+                          <a
+                            href={activePreset.freeKeyGuideUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-1 inline-flex items-center gap-1 font-medium text-orange-700 underline dark:text-orange-300"
+                          >
+                            <span>Open key console</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
-
-            {/* Friendly Free Key Guide */}
-            <div className="rounded-xl border border-white/30 bg-white/30 p-2 text-[11px] leading-snug text-[var(--text-secondary)] dark:bg-black/25">
-              <p className="font-semibold text-[var(--text-primary)]">
-                How to get a free key:
-              </p>
-              <p className="mt-0.5">{activePreset.freeKeyNote}</p>
-              {activePreset.freeKeyGuideUrl && (
-                <a
-                  href={activePreset.freeKeyGuideUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-1 inline-flex items-center gap-1 font-medium text-orange-700 underline dark:text-orange-300"
-                >
-                  <span>Open key console</span>
-                  <ExternalLink className="h-3 w-3" />
-                </a>
               )}
-              <p className="mt-1 text-[10px] opacity-80">
-                Your key never leaves your browser except directly to your chosen provider.
-              </p>
             </div>
           </div>
         )}
@@ -425,7 +463,8 @@ export const MentorChatDrawer: React.FC = () => {
         <div ref={scrollRef} className="glass-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
           {messages.map((msg) => {
             const isUser = msg.role === 'user';
-            const isErr = Boolean(msg.reply?.errorCode);
+            const isCustomKeyErr =
+              msg.reply?.errorCode === 'MISSING_KEY' || msg.reply?.errorCode === 'INVALID_KEY';
             return (
               <div
                 key={msg.id}
@@ -435,15 +474,15 @@ export const MentorChatDrawer: React.FC = () => {
                   className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                     isUser
                       ? 'glass-accent-btn rounded-br-md'
-                      : isErr
+                      : isCustomKeyErr
                       ? 'border border-rose-500/45 bg-rose-500/15 text-[var(--text-primary)]'
                       : 'border border-white/35 bg-white/45 text-[var(--text-primary)] dark:bg-slate-900/65'
                   }`}
                 >
-                  {isErr && (
+                  {isCustomKeyErr && (
                     <div className="mb-1 flex items-center gap-1.5 font-semibold text-rose-700 dark:text-rose-300">
                       <AlertCircle className="h-3.5 w-3.5" />
-                      <span>API Key / Connection Notice</span>
+                      <span>Custom API Key Notice</span>
                     </div>
                   )}
 
@@ -474,16 +513,19 @@ export const MentorChatDrawer: React.FC = () => {
                     </div>
                   )}
 
-                  {(msg.reply?.highlight || msg.reply?.quickFix || isErr) && (
+                  {(msg.reply?.highlight || msg.reply?.quickFix || isCustomKeyErr) && (
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
-                      {isErr && (
+                      {isCustomKeyErr && (
                         <button
                           type="button"
-                          onClick={() => setShowSettings(true)}
+                          onClick={() => {
+                            setShowSettings(true);
+                            setShowAdvancedKeySettings(true);
+                          }}
                           className="glass-btn inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium"
                         >
                           <KeyRound className="h-3 w-3 text-orange-500" />
-                          <span>Open Settings</span>
+                          <span>Open Advanced Settings</span>
                         </button>
                       )}
 

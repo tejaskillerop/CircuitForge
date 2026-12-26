@@ -15,7 +15,7 @@
 - **Smart Checker & Result Report:** Plain-English diagnostics highlighting exact pins, parts, and wires, plus a buyable Bill of Materials (BOM) export.
 - **Pro Workspace & Wiring:** 400-pt & 830-pt breadboards, smart orthogonal/curved/45°/straight wire routing, one-click Tidy layout, searchable Favorites shelf, Waveform Scope, and 11 glass themes (`Dark Glass`, `Midnight Blue`, `Cyberpunk Neon`, `Clean Light`, and more).
 - **Offline PWA & Privacy First:** Installs as a Progressive Web App, runs offline after the first visit, includes automatic + manual **Lite Mode**, and keeps all circuits, sketches, and BYOK AI keys strictly in your browser.
-- **Sparky AI Mentor:** Optional BYOK (Gemini or OpenAI-compatible) mentor with live circuit awareness and offline rule-based fallback.
+- **Sparky AI Mentor:** Works out of the box with no API key via a rate-limited Cloudflare Worker proxy, automatic offline Basic Checks fallback, and an optional own-key backup under Advanced settings.
 
 ---
 
