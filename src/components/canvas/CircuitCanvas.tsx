@@ -9,8 +9,8 @@ import {
   isBreadboardPartId,
   normalizeLegacyBreadboardPinId,
 } from '@/parts/definitions/breadboard';
-import { PartInstance, PinDefinition, WireEndpoint } from '@/parts/types';
-import { CircuitSnapshot, useCircuitStore } from '@/state/useCircuitStore';
+import { PartInstance, PinDefinition, WireEndpoint, WireInstance } from '@/parts/types';
+import { CircuitSnapshot, useCircuitStore, WIRE_COLORS } from '@/state/useCircuitStore';
 import { useSimulationStore } from '@/state/useSimulationStore';
 import { useUiStore } from '@/state/useUiStore';
 import { buildCircuitNetlist, makePinKey } from '@/engine/netlist';
@@ -18,7 +18,18 @@ import { EMPTY_RUNTIME_STATE } from '@/engine/types';
 import { formatCurrent, formatVoltage } from '@/engine/mnaSolver';
 import { BACKDROP_THEMES } from '@/app/themes';
 import { buildWirePath, getPinWorldPosition, GRID_SIZE, snapToGrid } from '@/utils/geometry';
+import { computeTidyLayout } from '@/utils/tidyLayout';
 import { getSemanticWireColor, routeAllWires } from '@/utils/wireRouter';
+import {
+  computeVisibleWorldBounds,
+  cullVisibleWires,
+  isPartInViewport,
+} from '@/utils/viewportCulling';
+import {
+  MemoizedBreadboardGroup,
+  MemoizedPartGroup,
+  MemoizedWireGroup,
+} from './MemoizedCanvasItems';
 
 interface HoveredPinInfo {
   partInstanceId: string;
@@ -45,6 +56,388 @@ function getBreadboardPinSubLabel(pinId: string): string {
   }
   return pinId;
 }
+
+interface WorldLayersProps {
+  visibleBreadboardParts: PartInstance[];
+  visibleRegularParts: PartInstance[];
+  visibleWires: WireInstance[];
+  breadboardSeatings: ReturnType<typeof computeBreadboardSeatings>;
+  displayParts: PartInstance[];
+  totalWireCount: number;
+  partMap: Map<string, PartInstance>;
+  pinPositions: Map<string, ReturnType<typeof getPinWorldPosition>>;
+  wireRoutes: ReturnType<typeof routeAllWires>;
+  activeNetInfo: ReturnType<typeof buildCircuitNetlist>;
+  selectedPartIds: string[];
+  selectedWireSet: Set<string>;
+  highlightedPartSet: Set<string>;
+  highlightedPinSet: Set<string>;
+  highlightedWireSet: Set<string>;
+  activeHighlightedNetId: string | null;
+  partsInHighlightedNet: Set<string>;
+  isRunning: boolean;
+  isDarkTheme: boolean;
+  isLiteEffective: boolean;
+  hasTidyPreview: boolean;
+  wireSettings: ReturnType<typeof useCircuitStore.getState>['wireSettings'];
+  snapshotPartStates: Record<string, import('@/parts/types').PartRuntimeState> | undefined;
+  snapshotWireMetrics: Record<string, { current: number; voltage: number; fromPinToPin: boolean }> | undefined;
+  zoomPinLabels: boolean;
+  zoomBoardLabels: boolean;
+  hoveredPinPartId: string | null;
+  hoveredPinId: string | null;
+  draftFromPartId: string | null;
+  draftFromPinId: string | null;
+  hoveredBreadboardHoleKey: string | null;
+  draftBreadboardHoleKey: string | null;
+  hoveredWireId: string | null;
+  seatedHoleKeys: Set<string>;
+  connectedHighlightHoleKeys: Set<string>;
+  seatedKeySig: string;
+  connKeySig: string;
+  diagPinKeyPrefix: string;
+  onPartPointerDown: (e: React.PointerEvent<SVGGElement>, part: PartInstance) => void;
+  onPinClick: (e: React.MouseEvent<SVGGElement>, endpoint: WireEndpoint) => void;
+  onPinPointerDown: (e: React.PointerEvent<SVGGElement>, endpoint: WireEndpoint) => void;
+  onPinHover: (partInstanceId: string, pin: PinDefinition | null) => void;
+  onWireClick: (e: React.MouseEvent<SVGGElement>, wire: WireInstance) => void;
+  onWireMouseMove: (e: React.MouseEvent<SVGGElement>, wire: WireInstance) => void;
+  onWireMouseLeave: () => void;
+  onWireHandlePointerDown: (e: React.PointerEvent<SVGCircleElement>, wire: WireInstance) => void;
+}
+
+const MemoizedWorldLayers = React.memo<WorldLayersProps>(({
+  visibleBreadboardParts,
+  visibleRegularParts,
+  visibleWires,
+  breadboardSeatings,
+  displayParts,
+  totalWireCount,
+  partMap,
+  pinPositions,
+  wireRoutes,
+  activeNetInfo,
+  selectedPartIds,
+  selectedWireSet,
+  highlightedPartSet,
+  highlightedPinSet,
+  highlightedWireSet,
+  activeHighlightedNetId,
+  partsInHighlightedNet,
+  isRunning,
+  isDarkTheme,
+  isLiteEffective,
+  hasTidyPreview,
+  wireSettings,
+  snapshotPartStates,
+  snapshotWireMetrics,
+  zoomPinLabels,
+  zoomBoardLabels,
+  hoveredPinPartId,
+  hoveredPinId,
+  draftFromPartId,
+  draftFromPinId,
+  hoveredBreadboardHoleKey,
+  draftBreadboardHoleKey,
+  hoveredWireId,
+  seatedHoleKeys,
+  connectedHighlightHoleKeys,
+  seatedKeySig,
+  connKeySig,
+  diagPinKeyPrefix,
+  onPartPointerDown,
+  onPinClick,
+  onPinPointerDown,
+  onPinHover,
+  onWireClick,
+  onWireMouseMove,
+  onWireMouseLeave,
+  onWireHandlePointerDown,
+}) => (
+  <>
+    {/* LAYER 1: Breadboards (viewport culled & React.memo cached, always underneath parts & wires) */}
+    <g>
+      {visibleBreadboardParts.map((part) => {
+        const def = getPartDefinition(part.partId);
+        if (!def) return null;
+        const isSelected = selectedPartIds.includes(part.instanceId);
+        const isDiagPart = highlightedPartSet.has(part.instanceId);
+        const runtime = snapshotPartStates?.[part.instanceId] ?? EMPTY_RUNTIME_STATE;
+
+        return (
+          <MemoizedBreadboardGroup
+            key={part.instanceId}
+            part={part}
+            def={def}
+            isSelected={isSelected}
+            isDiagPart={isDiagPart}
+            isRunning={isRunning}
+            isDarkTheme={isDarkTheme}
+            runtime={runtime}
+            showHoverLabelZoom={zoomBoardLabels}
+            hoveredKey={hoveredBreadboardHoleKey}
+            draftKey={draftBreadboardHoleKey}
+            seatedKeySig={seatedKeySig}
+            connKeySig={connKeySig}
+            diagKeySig={diagPinKeyPrefix}
+            seatedHoleKeys={seatedHoleKeys}
+            connectedHighlightHoleKeys={connectedHighlightHoleKeys}
+            highlightedPinSet={highlightedPinSet}
+            onPartPointerDown={onPartPointerDown}
+          />
+        );
+      })}
+    </g>
+
+    {/* LAYER 2: Seated Component Legs bridging component pins directly into breadboard holes */}
+    <g pointerEvents="none">
+      {breadboardSeatings.map((seat) => (
+        <g key={`${seat.partInstanceId}:${seat.pinId}:${seat.boardInstanceId}:${seat.holeId}`}>
+          {(Math.abs(seat.pinWorldX - seat.holeWorldX) > 0.2 ||
+            Math.abs(seat.pinWorldY - seat.holeWorldY) > 0.2) && (
+            <>
+              <line
+                x1={seat.pinWorldX}
+                y1={seat.pinWorldY}
+                x2={seat.holeWorldX}
+                y2={seat.holeWorldY}
+                stroke="#0b0e14"
+                strokeWidth={4.2}
+                strokeLinecap="round"
+              />
+              <line
+                x1={seat.pinWorldX}
+                y1={seat.pinWorldY}
+                x2={seat.holeWorldX}
+                y2={seat.holeWorldY}
+                stroke="#cbd5e1"
+                strokeWidth={2}
+                strokeLinecap="round"
+              />
+            </>
+          )}
+          <circle
+            cx={seat.holeWorldX}
+            cy={seat.holeWorldY}
+            r={3.2}
+            fill="#334155"
+            stroke="#0b0e14"
+            strokeWidth={1.2}
+          />
+          <circle cx={seat.holeWorldX} cy={seat.holeWorldY} r={1.5} fill="#f8fafc" />
+        </g>
+      ))}
+    </g>
+
+    {/* LAYER 3: Regular Components & Non-breadboard Pins (viewport culled & React.memo cached) */}
+    <g>
+      {visibleRegularParts.map((part) => {
+        const def = getPartDefinition(part.partId);
+        if (!def) return null;
+        const isSelected = selectedPartIds.includes(part.instanceId);
+        const isDiagPart = highlightedPartSet.has(part.instanceId);
+        const dimmedByNet =
+          Boolean(activeHighlightedNetId) && !partsInHighlightedNet.has(part.instanceId);
+        const runtime = snapshotPartStates?.[part.instanceId] ?? EMPTY_RUNTIME_STATE;
+
+        return (
+          <MemoizedPartGroup
+            key={part.instanceId}
+            part={part}
+            def={def}
+            isSelected={isSelected}
+            isDiagPart={isDiagPart}
+            dimmedByNet={dimmedByNet}
+            isRunning={isRunning}
+            isDarkTheme={isDarkTheme}
+            runtime={runtime}
+            showPinLabelsByZoom={zoomPinLabels}
+            hoveredPinId={hoveredPinPartId === part.instanceId ? hoveredPinId : null}
+            draftPinId={draftFromPartId === part.instanceId ? draftFromPinId : null}
+            diagPinIdsKey={diagPinKeyPrefix}
+            highlightedPinSet={highlightedPinSet}
+            onPartPointerDown={onPartPointerDown}
+            onPinClick={onPinClick}
+            onPinPointerDown={onPinPointerDown}
+            onPinHover={onPinHover}
+          />
+        );
+      })}
+    </g>
+
+    {/* LAYER 4: Wires + Plug Tips (viewport culled & memoized, ABOVE breadboards & parts) */}
+    <g>
+      {visibleWires.map((wire) => {
+        const fromPart = partMap.get(wire.from.partInstanceId);
+        const toPart = partMap.get(wire.to.partInstanceId);
+        const fromPin = normalizeLegacyBreadboardPinId(fromPart?.partId ?? '', wire.from.pinId);
+        const toPin = normalizeLegacyBreadboardPinId(toPart?.partId ?? '', wire.to.pinId);
+        const fromPos = pinPositions.get(makePinKey(wire.from.partInstanceId, fromPin));
+        const toPos = pinPositions.get(makePinKey(wire.to.partInstanceId, toPin));
+        if (!fromPos || !toPos) return null;
+
+        const fromIsBoard = fromPart ? isBreadboardPartId(fromPart.partId) : false;
+        const toIsBoard = toPart ? isBreadboardPartId(toPart.partId) : false;
+        const routed = wireRoutes.get(wire.id);
+        const d =
+          routed?.path ??
+          buildWirePath(fromPos, toPos, {
+            isBreadboardJumper: fromIsBoard || toIsBoard,
+          });
+        const wireNetId = activeNetInfo.pinKeyToNet[makePinKey(wire.from.partInstanceId, fromPin)];
+        const inActiveNet = Boolean(activeHighlightedNetId && wireNetId === activeHighlightedNetId);
+        const dimmedByNet = Boolean(activeHighlightedNetId && !inActiveNet);
+        const isSelected = selectedWireSet.has(wire.id) || inActiveNet;
+        const isHoveredW = hoveredWireId === wire.id;
+        const isDiagTarget = highlightedWireSet.has(wire.id);
+        const wMetrics = snapshotWireMetrics?.[wire.id];
+        const currentAmps = wMetrics?.current ?? 0;
+        const hasCurrent = isRunning && currentAmps > 0.0001 && !hasTidyPreview;
+        const flowDur = Math.max(0.25, Math.min(1.6, 0.025 / Math.max(0.005, currentAmps))).toFixed(2);
+        const effectiveColor = wireSettings.colorByMeaning
+          ? getSemanticWireColor(wire, displayParts, activeNetInfo, getPartDefinition)
+          : wire.color;
+        const isClassic = wireSettings.style === 'classic';
+        const strokeW = isClassic
+          ? Math.max(4.4, wireSettings.thickness + 0.9)
+          : wireSettings.thickness;
+
+        return (
+          <MemoizedWireGroup
+            key={wire.id}
+            wire={wire}
+            pathD={d}
+            midpoint={routed?.midpoint}
+            fromPos={fromPos}
+            toPos={toPos}
+            fromIsBoard={fromIsBoard}
+            toIsBoard={toIsBoard}
+            effectiveColor={effectiveColor}
+            strokeWidth={strokeW}
+            isClassic={isClassic}
+            isSelected={isSelected}
+            isHovered={isHoveredW}
+            isDiagTarget={isDiagTarget}
+            dimmedByNet={dimmedByNet}
+            hasCurrent={hasCurrent}
+            allowGlow={!isLiteEffective && totalWireCount <= 48}
+            showDots={wireSettings.showCurrentDots && !isLiteEffective && totalWireCount <= 75}
+            flowDur={flowDur}
+            fromPinToPin={Boolean(wMetrics?.fromPinToPin)}
+            onClick={onWireClick}
+            onMouseMove={onWireMouseMove}
+            onMouseLeave={onWireMouseLeave}
+            onHandlePointerDown={onWireHandlePointerDown}
+          />
+        );
+      })}
+    </g>
+
+    {/* LAYER 5: Interactive Breadboard Hole Hit Targets (viewport culled & memoized) */}
+    <g>
+      {visibleBreadboardParts.map((part) => {
+        const def = getPartDefinition(part.partId);
+        if (!def) return null;
+        const cx = def.width / 2;
+        const cy = def.height / 2;
+        return (
+          <g
+            key={`bb-hit-${part.instanceId}`}
+            transform={`translate(${part.x}, ${part.y}) rotate(${part.rotation}, ${cx}, ${cy})`}
+          >
+            {def.pins.map((pin) => (
+              <rect
+                key={pin.id}
+                x={pin.x - 4.9}
+                y={pin.y - 4.9}
+                width={9.8}
+                height={9.8}
+                rx={1.5}
+                fill="transparent"
+                className="cursor-crosshair"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  onPinPointerDown(e, { partInstanceId: part.instanceId, pinId: pin.id });
+                }}
+                onClick={(e) => onPinClick(e, { partInstanceId: part.instanceId, pinId: pin.id })}
+                onMouseEnter={() => onPinHover(part.instanceId, pin)}
+                onMouseLeave={() => onPinHover(part.instanceId, null)}
+              />
+            ))}
+          </g>
+        );
+      })}
+    </g>
+
+    {/* LAYER 6: Live Reading Pills (viewport culled & memoized) */}
+    <g pointerEvents="none">
+      {isRunning &&
+        [...visibleBreadboardParts, ...visibleRegularParts].map((part) => {
+          const def = getPartDefinition(part.partId);
+          if (!def) return null;
+          const runtime = snapshotPartStates?.[part.instanceId] ?? EMPTY_RUNTIME_STATE;
+          const liveReading = def.getLiveReading?.(runtime, part.props);
+          if (!liveReading) return null;
+
+          return (
+            <g
+              key={`read-${part.instanceId}`}
+              transform={`translate(${part.x + def.width / 2}, ${
+                part.y +
+                def.height / 2 +
+                (part.rotation === 90 || part.rotation === 270
+                  ? def.width / 2
+                  : def.height / 2) +
+                20
+              })`}
+            >
+              <rect
+                x={-(liveReading.label.length * 3.4 + 10)}
+                y={-9}
+                width={liveReading.label.length * 6.8 + 20}
+                height={18}
+                rx={9}
+                fill={
+                  liveReading.status === 'danger'
+                    ? 'rgba(239, 68, 68, 0.92)'
+                    : liveReading.status === 'warning'
+                    ? 'rgba(245, 158, 11, 0.92)'
+                    : isDarkTheme
+                    ? 'rgba(15, 23, 42, 0.85)'
+                    : 'rgba(255, 255, 255, 0.88)'
+                }
+                stroke={
+                  liveReading.status === 'danger'
+                    ? '#fca5a5'
+                    : liveReading.status === 'warning'
+                    ? '#fde68a'
+                    : 'rgba(255,122,61,0.45)'
+                }
+                strokeWidth={1}
+              />
+              <text
+                x={0}
+                y={3}
+                textAnchor="middle"
+                fontSize="9.5"
+                fontWeight="600"
+                fontFamily="JetBrains Mono, monospace"
+                fill={
+                  liveReading.status === 'danger' || liveReading.status === 'warning'
+                    ? '#ffffff'
+                    : isDarkTheme
+                    ? '#f8fafc'
+                    : '#1e293b'
+                }
+              >
+                {liveReading.label}
+              </text>
+            </g>
+          );
+        })}
+    </g>
+  </>
+));
 
 export const CircuitCanvas: React.FC = () => {
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -74,6 +467,32 @@ export const CircuitCanvas: React.FC = () => {
   const setTidyPreview = useUiStore((s) => s.setTidyPreview);
   const lastTidyAppliedAt = useUiStore((s) => s.lastTidyAppliedAt);
   const setLastTidyAppliedAt = useUiStore((s) => s.setLastTidyAppliedAt);
+  const liteMode = useUiStore((s) => s.liteMode);
+  const autoLiteActive = useUiStore((s) => s.autoLiteActive);
+  const probeMode = useUiStore((s) => s.probeMode);
+  const multimeterPosProbe = useUiStore((s) => s.multimeterPosProbe);
+  const multimeterComProbe = useUiStore((s) => s.multimeterComProbe);
+  const scopeCh1Probe = useUiStore((s) => s.scopeCh1Probe);
+  const scopeCh2Probe = useUiStore((s) => s.scopeCh2Probe);
+  const assignProbeEndpoint = useUiStore((s) => s.assignProbeEndpoint);
+  const isLiteEffective = liteMode === 'on' || (liteMode === 'auto' && autoLiteActive);
+
+  const [canvasSize, setCanvasSize] = useState({ width: 1280, height: 800 });
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        setCanvasSize({ width: Math.round(r.width), height: Math.round(r.height) });
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const setViewport = useCircuitStore((s) => s.setViewport);
   const selectPart = useCircuitStore((s) => s.selectPart);
@@ -84,6 +503,10 @@ export const CircuitCanvas: React.FC = () => {
   const commitSnapshot = useCircuitStore((s) => s.commitSnapshot);
   const updatePartProps = useCircuitStore((s) => s.updatePartProps);
   const addWire = useCircuitStore((s) => s.addWire);
+  const setWiresColor = useCircuitStore((s) => s.setWiresColor);
+  const setWireRouteOffset = useCircuitStore((s) => s.setWireRouteOffset);
+  const setMarqueeSelection = useCircuitStore((s) => s.setMarqueeSelection);
+  const deleteSelected = useCircuitStore((s) => s.deleteSelected);
   const applyTidySnapshot = useCircuitStore((s) => s.applyTidySnapshot);
   const undo = useCircuitStore((s) => s.undo);
 
@@ -94,6 +517,28 @@ export const CircuitCanvas: React.FC = () => {
   const [selectedHole, setSelectedHole] = useState<WireEndpoint | null>(null);
   const [draftFrom, setDraftFrom] = useState<WireEndpoint | null>(null);
   const [draftCursor, setDraftCursor] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [marqueeBox, setMarqueeBox] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
+
+  const pinDragRef = useRef<{
+    endpoint: WireEndpoint;
+    startClientX: number;
+    startClientY: number;
+    started: boolean;
+  } | null>(null);
+  const suppressNextPinClickRef = useRef(false);
+
+  const wireDragRef = useRef<{
+    wireId: string;
+    origOffset: number;
+    startWorldX: number;
+    startWorldY: number;
+    nx: number;
+    ny: number;
+    moved: boolean;
+    snapshot: CircuitSnapshot;
+  } | null>(null);
+
+  const marqueeRef = useRef<{ startX: number; startY: number } | null>(null);
 
   useEffect(() => {
     if (!draftFrom && !tidyPreview) return;
@@ -368,6 +813,40 @@ export const CircuitCanvas: React.FC = () => {
     activeNetInfo,
   ]);
 
+  const vpRafRef = useRef<number | null>(null);
+  const pendingVpRef = useRef<{ x: number; y: number; zoom?: number } | null>(null);
+  const pendingWheelRef = useRef<{ factor: number; pointerX: number; pointerY: number } | null>(null);
+
+  const flushViewportUpdates = useCallback(() => {
+    vpRafRef.current = null;
+    const wheel = pendingWheelRef.current;
+    pendingWheelRef.current = null;
+    const abs = pendingVpRef.current;
+    pendingVpRef.current = null;
+
+    if (wheel) {
+      setViewport((prev) => {
+        const nextZoom = Math.min(2.6, Math.max(0.35, prev.zoom * wheel.factor));
+        const scale = nextZoom / prev.zoom;
+        return {
+          zoom: nextZoom,
+          x: wheel.pointerX - (wheel.pointerX - prev.x) * scale,
+          y: wheel.pointerY - (wheel.pointerY - prev.y) * scale,
+        };
+      });
+    } else if (abs) {
+      setViewport(abs);
+    }
+  }, [setViewport]);
+
+  useEffect(() => {
+    return () => {
+      if (vpRafRef.current !== null) {
+        cancelAnimationFrame(vpRafRef.current);
+      }
+    };
+  }, []);
+
   const handleWheel = useCallback(
     (e: WheelEvent) => {
       e.preventDefault();
@@ -376,17 +855,17 @@ export const CircuitCanvas: React.FC = () => {
       const pointerX = e.clientX - rect.left;
       const pointerY = e.clientY - rect.top;
       const zoomFactor = e.deltaY < 0 ? 1.1 : 0.91;
-      setViewport((prev) => {
-        const nextZoom = Math.min(2.6, Math.max(0.35, prev.zoom * zoomFactor));
-        const scale = nextZoom / prev.zoom;
-        return {
-          zoom: nextZoom,
-          x: pointerX - (pointerX - prev.x) * scale,
-          y: pointerY - (pointerY - prev.y) * scale,
-        };
-      });
+      const cur = pendingWheelRef.current;
+      pendingWheelRef.current = {
+        factor: (cur?.factor ?? 1) * zoomFactor,
+        pointerX,
+        pointerY,
+      };
+      if (vpRafRef.current === null && typeof requestAnimationFrame !== 'undefined') {
+        vpRafRef.current = requestAnimationFrame(flushViewportUpdates);
+      }
     },
-    [setViewport]
+    [flushViewportUpdates]
   );
 
   useEffect(() => {
@@ -397,6 +876,14 @@ export const CircuitCanvas: React.FC = () => {
   }, [handleWheel]);
 
   const handleSvgPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.button === 0 && e.target === svgRef.current && e.shiftKey) {
+      const world = screenToWorld(e.clientX, e.clientY);
+      marqueeRef.current = { startX: world.x, startY: world.y };
+      setMarqueeBox({ x1: world.x, y1: world.y, x2: world.x, y2: world.y });
+      svgRef.current?.setPointerCapture(e.pointerId);
+      return;
+    }
+
     if (e.button === 1 || (e.button === 0 && e.target === svgRef.current)) {
       if (draftFrom) {
         setDraftFrom(null);
@@ -417,6 +904,42 @@ export const CircuitCanvas: React.FC = () => {
 
   const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const world = screenToWorld(e.clientX, e.clientY);
+
+    if (pinDragRef.current) {
+      const pd = pinDragRef.current;
+      if (!pd.started && Math.hypot(e.clientX - pd.startClientX, e.clientY - pd.startClientY) > 6) {
+        pd.started = true;
+        setDraftFrom(pd.endpoint);
+      }
+      if (pd.started) {
+        setDraftCursor(world);
+        return;
+      }
+    }
+
+    if (wireDragRef.current) {
+      const wd = wireDragRef.current;
+      const dx = world.x - wd.startWorldX;
+      const dy = world.y - wd.startWorldY;
+      if (Math.hypot(dx, dy) > 2) wd.moved = true;
+      if (wd.moved) {
+        const proj = dx * wd.nx + dy * wd.ny;
+        const snapped = Math.round((wd.origOffset + proj) / 5) * 5;
+        setWireRouteOffset(wd.wireId, snapped, false);
+      }
+      return;
+    }
+
+    if (marqueeRef.current) {
+      setMarqueeBox({
+        x1: marqueeRef.current.startX,
+        y1: marqueeRef.current.startY,
+        x2: world.x,
+        y2: world.y,
+      });
+      return;
+    }
+
     if (draftFrom) {
       setDraftCursor(world);
     }
@@ -424,10 +947,13 @@ export const CircuitCanvas: React.FC = () => {
     if (panRef.current?.active) {
       const dx = e.clientX - panRef.current.startClientX;
       const dy = e.clientY - panRef.current.startClientY;
-      setViewport({
+      pendingVpRef.current = {
         x: panRef.current.startVpX + dx,
         y: panRef.current.startVpY + dy,
-      });
+      };
+      if (vpRafRef.current === null && typeof requestAnimationFrame !== 'undefined') {
+        vpRafRef.current = requestAnimationFrame(flushViewportUpdates);
+      }
       return;
     }
 
@@ -480,6 +1006,87 @@ export const CircuitCanvas: React.FC = () => {
   };
 
   const handleSvgPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (pinDragRef.current) {
+      const pd = pinDragRef.current;
+      pinDragRef.current = null;
+      if (pd.started) {
+        suppressNextPinClickRef.current = true;
+        const world = screenToWorld(e.clientX, e.clientY);
+        let target: WireEndpoint | null =
+          hoveredPin &&
+          (hoveredPin.partInstanceId !== pd.endpoint.partInstanceId ||
+            hoveredPin.pin.id !== pd.endpoint.pinId)
+            ? { partInstanceId: hoveredPin.partInstanceId, pinId: hoveredPin.pin.id }
+            : null;
+
+        if (!target) {
+          let bestDist = 18;
+          for (const part of displayParts) {
+            const def = getPartDefinition(part.partId);
+            if (!def) continue;
+            for (const pin of def.pins) {
+              if (part.instanceId === pd.endpoint.partInstanceId && pin.id === pd.endpoint.pinId) {
+                continue;
+              }
+              const pos = pinPositions.get(makePinKey(part.instanceId, pin.id));
+              if (!pos) continue;
+              const d = Math.hypot(pos.x - world.x, pos.y - world.y);
+              if (d < bestDist) {
+                bestDist = d;
+                target = { partInstanceId: part.instanceId, pinId: pin.id };
+              }
+            }
+          }
+        }
+        if (target) {
+          addWire(pd.endpoint, target);
+        }
+        setDraftFrom(null);
+      }
+      return;
+    }
+
+    if (wireDragRef.current) {
+      const wd = wireDragRef.current;
+      wireDragRef.current = null;
+      if (wd.moved) {
+        commitSnapshot(wd.snapshot);
+      }
+      return;
+    }
+
+    if (marqueeRef.current) {
+      const world = screenToWorld(e.clientX, e.clientY);
+      const minX = Math.min(marqueeRef.current.startX, world.x);
+      const maxX = Math.max(marqueeRef.current.startX, world.x);
+      const minY = Math.min(marqueeRef.current.startY, world.y);
+      const maxY = Math.max(marqueeRef.current.startY, world.y);
+      marqueeRef.current = null;
+      setMarqueeBox(null);
+      if (svgRef.current?.hasPointerCapture(e.pointerId)) {
+        svgRef.current.releasePointerCapture(e.pointerId);
+      }
+      if (maxX - minX > 4 || maxY - minY > 4) {
+        const hitParts = displayParts
+          .filter((p) => {
+            const def = getPartDefinition(p.partId);
+            const cx = p.x + (def?.width ?? 60) / 2;
+            const cy = p.y + (def?.height ?? 40) / 2;
+            return cx >= minX && cx <= maxX && cy >= minY && cy <= maxY;
+          })
+          .map((p) => p.instanceId);
+        const hitWires = displayWires
+          .filter((w) => {
+            const mid = wireRoutes.get(w.id)?.midpoint;
+            if (!mid) return false;
+            return mid.x >= minX && mid.x <= maxX && mid.y >= minY && mid.y <= maxY;
+          })
+          .map((w) => w.id);
+        setMarqueeSelection(hitParts, hitWires, true);
+      }
+      return;
+    }
+
     if (panRef.current?.active) {
       panRef.current = null;
       if (svgRef.current?.hasPointerCapture(e.pointerId)) {
@@ -545,6 +1152,14 @@ export const CircuitCanvas: React.FC = () => {
 
   const handlePinClick = (e: React.MouseEvent<SVGGElement>, endpoint: WireEndpoint) => {
     e.stopPropagation();
+    if (probeMode !== 'none') {
+      assignProbeEndpoint(endpoint);
+      return;
+    }
+    if (suppressNextPinClickRef.current) {
+      suppressNextPinClickRef.current = false;
+      return;
+    }
     const clickedPart = partMap.get(endpoint.partInstanceId);
     if (clickedPart && isBreadboardPartId(clickedPart.partId)) {
       setSelectedHole(endpoint);
@@ -561,6 +1176,65 @@ export const CircuitCanvas: React.FC = () => {
       setDraftFrom(null);
     }
   };
+
+  const handlePinPointerDownStable = useCallback(
+    (e: React.PointerEvent<SVGGElement>, endpoint: WireEndpoint) => {
+      if (e.button !== 0 || tidyPreview || draftFrom || probeMode !== 'none') return;
+      pinDragRef.current = {
+        endpoint,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        started: false,
+      };
+    },
+    [tidyPreview, draftFrom, probeMode]
+  );
+
+  const handleWireHandlePointerDownStable = useCallback(
+    (e: React.PointerEvent<SVGCircleElement>, wire: WireInstance) => {
+      if (e.button !== 0 || tidyPreview) return;
+      const state = useCircuitStore.getState();
+      const fromPart = partMap.get(wire.from.partInstanceId);
+      const toPart = partMap.get(wire.to.partInstanceId);
+      const fromPin = normalizeLegacyBreadboardPinId(fromPart?.partId ?? '', wire.from.pinId);
+      const toPin = normalizeLegacyBreadboardPinId(toPart?.partId ?? '', wire.to.pinId);
+      const fromPos = pinPositions.get(makePinKey(wire.from.partInstanceId, fromPin));
+      const toPos = pinPositions.get(makePinKey(wire.to.partInstanceId, toPin));
+      const dx = (toPos?.x ?? 1) - (fromPos?.x ?? 0);
+      const dy = (toPos?.y ?? 0) - (fromPos?.y ?? 0);
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const world = screenToWorld(e.clientX, e.clientY);
+      wireDragRef.current = {
+        wireId: wire.id,
+        origOffset: wire.routeOffset ?? 0,
+        startWorldX: world.x,
+        startWorldY: world.y,
+        nx: -dy / len,
+        ny: dx / len,
+        moved: false,
+        snapshot: {
+          parts: state.parts.map((p) => ({ ...p, props: { ...p.props } })),
+          wires: state.wires.map((w) => ({ ...w, from: { ...w.from }, to: { ...w.to } })),
+        },
+      };
+    },
+    [tidyPreview, partMap, pinPositions, screenToWorld]
+  );
+
+  const handleFixWiringNow = useCallback(() => {
+    const state = useCircuitStore.getState();
+    const plan = computeTidyLayout({
+      parts: state.parts,
+      wires: state.wires,
+      selectedPartIds: [],
+      selectedWireIds: [],
+      getDef: getPartDefinition,
+      gridSnap: state.gridSnap,
+    });
+    if (plan.movedPartsCount === 0 && plan.routedWiresCount === 0) return;
+    applyTidySnapshot(plan.nextParts, plan.nextWires);
+    setLastTidyAppliedAt(Date.now());
+  }, [applyTidySnapshot, setLastTidyAppliedAt]);
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -610,6 +1284,112 @@ export const CircuitCanvas: React.FC = () => {
     [displayParts]
   );
 
+  const qVpX = Math.round(viewport.x / 96);
+  const qVpY = Math.round(viewport.y / 96);
+  const qVpZ = Math.round(viewport.zoom * 6);
+  const visibleBounds = useMemo(
+    () =>
+      computeVisibleWorldBounds(
+        { x: qVpX * 96, y: qVpY * 96, zoom: Math.max(0.35, qVpZ / 6) },
+        canvasSize.width,
+        canvasSize.height,
+        340
+      ),
+    [qVpX, qVpY, qVpZ, canvasSize]
+  );
+
+  const visibleBreadboardParts = useMemo(
+    () =>
+      breadboardParts.filter((part) => {
+        const def = getPartDefinition(part.partId);
+        return def ? isPartInViewport(part, def, visibleBounds) : false;
+      }),
+    [breadboardParts, visibleBounds]
+  );
+
+  const visibleRegularParts = useMemo(
+    () =>
+      regularParts.filter((part) => {
+        const def = getPartDefinition(part.partId);
+        return def ? isPartInViewport(part, def, visibleBounds) : false;
+      }),
+    [regularParts, visibleBounds]
+  );
+
+  const visibleWires = useMemo(
+    () =>
+      cullVisibleWires(displayWires, pinPositions, visibleBounds, (partInstanceId, pinId) =>
+        normalizeLegacyBreadboardPinId(partMap.get(partInstanceId)?.partId ?? '', pinId)
+      ),
+    [displayWires, pinPositions, visibleBounds, partMap]
+  );
+
+  const handlePartPointerDownStable = useCallback(handlePartPointerDown, [
+    activeTool,
+    draftFrom,
+    tidyPreview,
+    selectedPartIds,
+    screenToWorld,
+    selectPart,
+    setSelectedHole,
+  ]);
+
+  const handlePinClickStable = useCallback(handlePinClick, [
+    partMap,
+    draftFrom,
+    pinPositions,
+    addWire,
+    setSelectedHole,
+    probeMode,
+    assignProbeEndpoint,
+  ]);
+
+  const handlePinHoverStable = useCallback(
+    (partInstanceId: string, pin: PinDefinition | null) => {
+      if (!pin) {
+        setHoveredPin(null);
+        return;
+      }
+      const worldPos = pinPositions.get(`${partInstanceId}:${pin.id}`);
+      if (worldPos) {
+        setHoveredPin({
+          partInstanceId,
+          pin,
+          worldX: worldPos.x,
+          worldY: worldPos.y,
+        });
+      }
+    },
+    [pinPositions]
+  );
+
+  const handleWireClickStable = useCallback(
+    (e: React.MouseEvent<SVGGElement>, wire: (typeof displayWires)[number]) => {
+      e.stopPropagation();
+      setSelectedHole(null);
+      selectWire(wire.id, e.shiftKey);
+    },
+    [selectWire]
+  );
+
+  const handleWireMouseMoveStable = useCallback(
+    (e: React.MouseEvent<SVGGElement>, wire: (typeof displayWires)[number]) => {
+      setHoveredWire({ wireId: wire.id, clientX: e.clientX, clientY: e.clientY });
+    },
+    []
+  );
+
+  const handleWireMouseLeaveStable = useCallback(() => {
+    setHoveredWire(null);
+  }, []);
+
+  const diagPinKeyPrefix = useMemo(() => Array.from(highlightedPinSet).sort().join(','), [highlightedPinSet]);
+  const seatedKeySig = useMemo(() => Array.from(seatedHoleKeys).sort().join(','), [seatedHoleKeys]);
+  const connKeySig = useMemo(
+    () => Array.from(connectedHighlightHoleKeys).sort().join(','),
+    [connectedHighlightHoleKeys]
+  );
+
   const hoveredWireObj = hoveredWire
     ? displayWires.find((w) => w.id === hoveredWire.wireId)
     : undefined;
@@ -633,6 +1413,7 @@ export const CircuitCanvas: React.FC = () => {
     >
       <svg
         ref={svgRef}
+        aria-label="CircuitForge Schematic Canvas"
         className={`h-full w-full touch-none select-none ${
           activeTool === 'wire' || draftFrom
             ? 'cursor-crosshair'
@@ -646,18 +1427,11 @@ export const CircuitCanvas: React.FC = () => {
         <defs>
           <pattern
             id="circuit-dot-grid"
-            width={GRID_SIZE * 2 * viewport.zoom}
-            height={GRID_SIZE * 2 * viewport.zoom}
-            x={viewport.x % (GRID_SIZE * 2 * viewport.zoom)}
-            y={viewport.y % (GRID_SIZE * 2 * viewport.zoom)}
+            width={GRID_SIZE * 2}
+            height={GRID_SIZE * 2}
             patternUnits="userSpaceOnUse"
           >
-            <circle
-              cx={GRID_SIZE * viewport.zoom}
-              cy={GRID_SIZE * viewport.zoom}
-              r={Math.max(0.85, 1.15 * Math.min(1.2, viewport.zoom))}
-              fill="var(--canvas-grid-dot)"
-            />
+            <circle cx={GRID_SIZE} cy={GRID_SIZE} r={1.1} fill="var(--canvas-grid-dot)" />
           </pattern>
 
           <filter id="wire-glow" x="-20%" y="-20%" width="140%" height="140%">
@@ -669,515 +1443,78 @@ export const CircuitCanvas: React.FC = () => {
           </filter>
         </defs>
 
-        <rect width="100%" height="100%" fill="url(#circuit-dot-grid)" pointerEvents="none" />
-
         <g transform={`translate(${viewport.x}, ${viewport.y}) scale(${viewport.zoom})`}>
-          {/* LAYER 1: Breadboards (always underneath components & wires) */}
-          <g>
-            {breadboardParts.map((part) => {
-              const def = getPartDefinition(part.partId);
-              if (!def) return null;
-              const isSelected = selectedPartIds.includes(part.instanceId);
-              const isDiagPart = highlightedPartSet.has(part.instanceId);
-              const runtime = snapshot?.partStates[part.instanceId] ?? EMPTY_RUNTIME_STATE;
-              const cx = def.width / 2;
-              const cy = def.height / 2;
+          <rect
+            x={-24000}
+            y={-24000}
+            width={48000}
+            height={48000}
+            fill="url(#circuit-dot-grid)"
+            pointerEvents="none"
+          />
+          <MemoizedWorldLayers
+            visibleBreadboardParts={visibleBreadboardParts}
+            visibleRegularParts={visibleRegularParts}
+            visibleWires={visibleWires}
+            breadboardSeatings={breadboardSeatings}
+            displayParts={displayParts}
+            totalWireCount={displayWires.length}
+            partMap={partMap}
+            pinPositions={pinPositions}
+            wireRoutes={wireRoutes}
+            activeNetInfo={activeNetInfo}
+            selectedPartIds={selectedPartIds}
+            selectedWireSet={selectedWireSet}
+            highlightedPartSet={highlightedPartSet}
+            highlightedPinSet={highlightedPinSet}
+            highlightedWireSet={highlightedWireSet}
+            activeHighlightedNetId={activeHighlightedNetId}
+            partsInHighlightedNet={partsInHighlightedNet}
+            isRunning={isRunning}
+            isDarkTheme={isDarkTheme}
+            isLiteEffective={isLiteEffective}
+            hasTidyPreview={Boolean(tidyPreview)}
+            wireSettings={wireSettings}
+            snapshotPartStates={snapshot?.partStates}
+            snapshotWireMetrics={snapshot?.wireMetrics}
+            zoomPinLabels={viewport.zoom >= 1.35}
+            zoomBoardLabels={viewport.zoom >= 1.85}
+            hoveredPinPartId={hoveredPin?.partInstanceId ?? null}
+            hoveredPinId={hoveredPin?.pin.id ?? null}
+            draftFromPartId={draftFrom?.partInstanceId ?? null}
+            draftFromPinId={draftFrom?.pinId ?? null}
+            hoveredBreadboardHoleKey={hoveredBreadboardHoleKey}
+            draftBreadboardHoleKey={draftBreadboardHoleKey}
+            hoveredWireId={hoveredWire?.wireId ?? null}
+            seatedHoleKeys={seatedHoleKeys}
+            connectedHighlightHoleKeys={connectedHighlightHoleKeys}
+            seatedKeySig={seatedKeySig}
+            connKeySig={connKeySig}
+            diagPinKeyPrefix={diagPinKeyPrefix}
+            onPartPointerDown={handlePartPointerDownStable}
+            onPinClick={handlePinClickStable}
+            onPinPointerDown={handlePinPointerDownStable}
+            onPinHover={handlePinHoverStable}
+            onWireClick={handleWireClickStable}
+            onWireMouseMove={handleWireMouseMoveStable}
+            onWireMouseLeave={handleWireMouseLeaveStable}
+            onWireHandlePointerDown={handleWireHandlePointerDownStable}
+          />
 
-              return (
-                <g
-                  key={part.instanceId}
-                  transform={`translate(${part.x}, ${part.y}) rotate(${part.rotation}, ${cx}, ${cy})`}
-                  onPointerDown={(e) => handlePartPointerDown(e, part)}
-                  className="cursor-move"
-                >
-                  {isDiagPart && (
-                    <rect
-                      x={-11}
-                      y={-11}
-                      width={def.width + 22}
-                      height={def.height + 22}
-                      rx={16}
-                      fill="rgba(239, 68, 68, 0.1)"
-                      stroke="#ef4444"
-                      strokeWidth={2.2}
-                      pointerEvents="none"
-                    >
-                      <animate attributeName="opacity" values="1;0.35;1" dur="0.9s" repeatCount="indefinite" />
-                    </rect>
-                  )}
-
-                  {isSelected && (
-                    <rect
-                      x={-8}
-                      y={-8}
-                      width={def.width + 16}
-                      height={def.height + 16}
-                      rx={14}
-                      fill="rgba(255, 122, 61, 0.08)"
-                      stroke="#ff7a3d"
-                      strokeWidth={1.6}
-                      strokeDasharray="5 4"
-                      pointerEvents="none"
-                    />
-                  )}
-
-                  {def.renderSvg({
-                    instance: part,
-                    isSelected,
-                    isRunning,
-                    isDarkTheme,
-                    runtime,
-                  })}
-
-                  {/* Active highlight & seating rings ONLY on relevant breadboard holes for 60fps */}
-                  {def.pins.map((pin) => {
-                    const key = makePinKey(part.instanceId, pin.id);
-                    const isHoverHole = hoveredBreadboardHoleKey === key;
-                    const isDraftHole = draftBreadboardHoleKey === key;
-                    const isConnHighlight =
-                      connectedHighlightHoleKeys.has(key) && !isHoverHole && !isDraftHole;
-                    const isDiagPin = highlightedPinSet.has(key);
-                    const isSeated = seatedHoleKeys.has(key);
-
-                    if (
-                      !isHoverHole &&
-                      !isDraftHole &&
-                      !isConnHighlight &&
-                      !isDiagPin &&
-                      !isSeated &&
-                      viewport.zoom < 1.85
-                    ) {
-                      return null;
-                    }
-
-                    return (
-                      <g key={pin.id} transform={`translate(${pin.x}, ${pin.y})`} pointerEvents="none">
-                        {isSeated && (
-                          <circle
-                            r={4.1}
-                            fill="rgba(255, 122, 61, 0.25)"
-                            stroke="#ff7a3d"
-                            strokeWidth={1.2}
-                          />
-                        )}
-                        {isConnHighlight && (
-                          <circle
-                            r={4.4}
-                            fill="rgba(34, 197, 94, 0.16)"
-                            stroke="rgba(74, 222, 128, 0.72)"
-                            strokeWidth={1.25}
-                          />
-                        )}
-                        {isDraftHole && !isHoverHole && (
-                          <circle
-                            r={5.2}
-                            fill="rgba(255, 122, 61, 0.3)"
-                            stroke="#ff7a3d"
-                            strokeWidth={1.8}
-                          />
-                        )}
-                        {isHoverHole && (
-                          <circle
-                            r={5.4}
-                            fill="rgba(250, 204, 21, 0.34)"
-                            stroke="#facc15"
-                            strokeWidth={2.1}
-                          />
-                        )}
-                        {isDiagPin && (
-                          <circle
-                            r={7}
-                            fill="rgba(239, 68, 68, 0.28)"
-                            stroke="#ef4444"
-                            strokeWidth={1.8}
-                          />
-                        )}
-                        {(viewport.zoom >= 1.85 && (isHoverHole || isDraftHole)) && (
-                          <text
-                            y={-7}
-                            textAnchor="middle"
-                            fontSize="6"
-                            fontWeight="700"
-                            fontFamily="JetBrains Mono, monospace"
-                            fill="#ffedd5"
-                            stroke="#0f172a"
-                            strokeWidth="2"
-                            paintOrder="stroke"
-                          >
-                            {pin.shortLabel ?? pin.id}
-                          </text>
-                        )}
-                      </g>
-                    );
-                  })}
-                </g>
-              );
-            })}
-          </g>
-
-          {/* LAYER 2: Seated Component Legs bridging component pins directly into breadboard holes */}
-          <g pointerEvents="none">
-            {breadboardSeatings.map((seat) => (
-              <g key={`${seat.partInstanceId}:${seat.pinId}:${seat.boardInstanceId}:${seat.holeId}`}>
-                {(Math.abs(seat.pinWorldX - seat.holeWorldX) > 0.2 ||
-                  Math.abs(seat.pinWorldY - seat.holeWorldY) > 0.2) && (
-                  <>
-                    <line
-                      x1={seat.pinWorldX}
-                      y1={seat.pinWorldY}
-                      x2={seat.holeWorldX}
-                      y2={seat.holeWorldY}
-                      stroke="#0b0e14"
-                      strokeWidth={4.2}
-                      strokeLinecap="round"
-                    />
-                    <line
-                      x1={seat.pinWorldX}
-                      y1={seat.pinWorldY}
-                      x2={seat.holeWorldX}
-                      y2={seat.holeWorldY}
-                      stroke="#cbd5e1"
-                      strokeWidth={2}
-                      strokeLinecap="round"
-                    />
-                  </>
-                )}
-                {/* Visibly seated metallic leg ferrule inside the hole */}
-                <circle
-                  cx={seat.holeWorldX}
-                  cy={seat.holeWorldY}
-                  r={3.2}
-                  fill="#334155"
-                  stroke="#0b0e14"
-                  strokeWidth={1.2}
-                />
-                <circle cx={seat.holeWorldX} cy={seat.holeWorldY} r={1.5} fill="#f8fafc" />
-              </g>
-            ))}
-          </g>
-
-          {/* LAYER 3: Regular Components & Non-breadboard Pins */}
-          <g>
-            {regularParts.map((part) => {
-              const def = getPartDefinition(part.partId);
-              if (!def) return null;
-              const isSelected = selectedPartIds.includes(part.instanceId);
-              const isDiagPart = highlightedPartSet.has(part.instanceId);
-              const dimmedByNet =
-                Boolean(activeHighlightedNetId) && !partsInHighlightedNet.has(part.instanceId);
-              const runtime = snapshot?.partStates[part.instanceId] ?? EMPTY_RUNTIME_STATE;
-              const cx = def.width / 2;
-              const cy = def.height / 2;
-
-              return (
-                <g
-                  key={part.instanceId}
-                  transform={`translate(${part.x}, ${part.y}) rotate(${part.rotation}, ${cx}, ${cy})`}
-                  onPointerDown={(e) => handlePartPointerDown(e, part)}
-                  className="cursor-move"
-                  opacity={dimmedByNet ? 0.28 : 1}
-                >
-                  {isDiagPart && (
-                    <rect
-                      x={-11}
-                      y={-11}
-                      width={def.width + 22}
-                      height={def.height + 22}
-                      rx={16}
-                      fill="rgba(239, 68, 68, 0.1)"
-                      stroke="#ef4444"
-                      strokeWidth={2.2}
-                      pointerEvents="none"
-                    >
-                      <animate attributeName="opacity" values="1;0.35;1" dur="0.9s" repeatCount="indefinite" />
-                    </rect>
-                  )}
-
-                  {isSelected && (
-                    <rect
-                      x={-8}
-                      y={-8}
-                      width={def.width + 16}
-                      height={def.height + 16}
-                      rx={14}
-                      fill="rgba(255, 122, 61, 0.08)"
-                      stroke="#ff7a3d"
-                      strokeWidth={1.6}
-                      strokeDasharray="5 4"
-                      pointerEvents="none"
-                    />
-                  )}
-
-                  {def.renderSvg({
-                    instance: part,
-                    isSelected,
-                    isRunning,
-                    isDarkTheme,
-                    runtime,
-                  })}
-
-                  {def.pins.map((pin) => {
-                    const isDraftSource =
-                      draftFrom?.partInstanceId === part.instanceId && draftFrom.pinId === pin.id;
-                    const isHovered =
-                      hoveredPin?.partInstanceId === part.instanceId && hoveredPin.pin.id === pin.id;
-                    const isDiagPin = highlightedPinSet.has(`${part.instanceId}:${pin.id}`);
-                    const showZoomLabel = viewport.zoom >= 1.35 || isHovered || isDraftSource;
-                    const labelDx = pin.side === 'left' ? -10 : pin.side === 'right' ? 10 : 0;
-                    const labelDy = pin.side === 'top' ? -9 : pin.side === 'bottom' ? 15 : 3;
-                    const textAnchor =
-                      pin.side === 'left' ? 'end' : pin.side === 'right' ? 'start' : 'middle';
-                    return (
-                      <g
-                        key={pin.id}
-                        transform={`translate(${pin.x}, ${pin.y})`}
-                        className="cursor-crosshair"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={(e) =>
-                          handlePinClick(e, { partInstanceId: part.instanceId, pinId: pin.id })
-                        }
-                        onMouseEnter={() => {
-                          const worldPos = pinPositions.get(`${part.instanceId}:${pin.id}`);
-                          if (worldPos) {
-                            setHoveredPin({
-                              partInstanceId: part.instanceId,
-                              pin,
-                              worldX: worldPos.x,
-                              worldY: worldPos.y,
-                            });
-                          }
-                        }}
-                        onMouseLeave={() => setHoveredPin(null)}
-                      >
-                        <circle r={13} fill="transparent" />
-                        {isDiagPin && (
-                          <circle r={10.5} fill="rgba(239, 68, 68, 0.28)" stroke="#ef4444" strokeWidth={2.2}>
-                            <animate attributeName="r" values="9;13;9" dur="0.8s" repeatCount="indefinite" />
-                          </circle>
-                        )}
-                        <circle
-                          r={isHovered || isDraftSource ? 6.8 : 5.2}
-                          fill={
-                            isDiagPin
-                              ? '#ef4444'
-                              : isDraftSource
-                              ? '#ff7a3d'
-                              : isHovered
-                              ? '#facc15'
-                              : '#18181b'
-                          }
-                          stroke={isDiagPin ? '#ffffff' : isDraftSource ? '#ffffff' : '#ff7a3d'}
-                          strokeWidth={2.3}
-                        />
-                        {showZoomLabel && (
-                          <text
-                            x={labelDx}
-                            y={labelDy}
-                            textAnchor={textAnchor}
-                            fontSize="7.2"
-                            fontWeight="700"
-                            fontFamily="JetBrains Mono, monospace"
-                            fill="#ffedd5"
-                            stroke="#0f172a"
-                            strokeWidth="2.4"
-                            paintOrder="stroke"
-                            pointerEvents="none"
-                          >
-                            {pin.shortLabel ?? pin.id}
-                          </text>
-                        )}
-                      </g>
-                    );
-                  })}
-                </g>
-              );
-            })}
-          </g>
-
-          {/* LAYER 4: Wires + Plug Tips (ABOVE breadboards & parts so wires are never hidden!) */}
-          <g>
-            {displayWires.map((wire) => {
-              const fromPart = partMap.get(wire.from.partInstanceId);
-              const toPart = partMap.get(wire.to.partInstanceId);
-              const fromPin = normalizeLegacyBreadboardPinId(fromPart?.partId ?? '', wire.from.pinId);
-              const toPin = normalizeLegacyBreadboardPinId(toPart?.partId ?? '', wire.to.pinId);
-              const fromPos = pinPositions.get(makePinKey(wire.from.partInstanceId, fromPin));
-              const toPos = pinPositions.get(makePinKey(wire.to.partInstanceId, toPin));
-              if (!fromPos || !toPos) return null;
-
-              const fromIsBoard = fromPart ? isBreadboardPartId(fromPart.partId) : false;
-              const toIsBoard = toPart ? isBreadboardPartId(toPart.partId) : false;
-              const routed = wireRoutes.get(wire.id);
-              const d =
-                routed?.path ??
-                buildWirePath(fromPos, toPos, {
-                  isBreadboardJumper: fromIsBoard || toIsBoard,
-                });
-              const wireNetId = activeNetInfo.pinKeyToNet[makePinKey(wire.from.partInstanceId, fromPin)];
-              const inActiveNet = Boolean(activeHighlightedNetId && wireNetId === activeHighlightedNetId);
-              const dimmedByNet = Boolean(activeHighlightedNetId && !inActiveNet);
-              const isSelected = selectedWireSet.has(wire.id) || inActiveNet;
-              const isHoveredW = hoveredWire?.wireId === wire.id;
-              const isDiagTarget = highlightedWireSet.has(wire.id);
-              const wMetrics = snapshot?.wireMetrics[wire.id];
-              const currentAmps = wMetrics?.current ?? 0;
-              const hasCurrent = isRunning && currentAmps > 0.0001 && !tidyPreview;
-              const flowDur = Math.max(0.25, Math.min(1.6, 0.025 / Math.max(0.005, currentAmps))).toFixed(2);
-              const effectiveColor = wireSettings.colorByMeaning
-                ? getSemanticWireColor(wire, displayParts, activeNetInfo, getPartDefinition)
-                : wire.color;
-              const isClassic = wireSettings.style === 'classic';
-              const strokeW = isClassic
-                ? Math.max(4.4, wireSettings.thickness + 0.9)
-                : wireSettings.thickness;
-
-              return (
-                <g
-                  key={wire.id}
-                  className="cursor-pointer"
-                  opacity={dimmedByNet ? 0.22 : 1}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedHole(null);
-                    selectWire(wire.id, e.shiftKey);
-                  }}
-                  onMouseMove={(e) =>
-                    setHoveredWire({ wireId: wire.id, clientX: e.clientX, clientY: e.clientY })
-                  }
-                  onMouseLeave={() => setHoveredWire(null)}
-                >
-                  <path d={d} fill="none" stroke="transparent" strokeWidth={16} />
-                  {(isSelected || isDiagTarget || isHoveredW) && (
-                    <path
-                      d={d}
-                      fill="none"
-                      stroke={isDiagTarget ? '#ef4444' : isHoveredW ? '#22c55e' : '#ff7a3d'}
-                      strokeWidth={isDiagTarget ? strokeW + 6.4 : strokeW + 5.2}
-                      strokeOpacity={isDiagTarget ? 0.45 : isHoveredW ? 0.35 : 0.42}
-                      strokeLinecap="round"
-                    />
-                  )}
-                  {isClassic && (
-                    <path
-                      d={d}
-                      fill="none"
-                      stroke="#0b0e14"
-                      strokeWidth={strokeW + 1.8}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  )}
-                  <path
-                    d={d}
-                    fill="none"
-                    stroke={effectiveColor}
-                    strokeWidth={strokeW}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    filter={hasCurrent && !isClassic ? 'url(#wire-glow)' : undefined}
-                  />
-                  {!isClassic && (
-                    <path
-                      d={d}
-                      fill="none"
-                      stroke="rgba(255,255,255,0.42)"
-                      strokeWidth={Math.max(0.8, strokeW * 0.28)}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      pointerEvents="none"
-                    />
-                  )}
-                  {hasCurrent && wireSettings.showCurrentDots && (
-                    <path
-                      d={d}
-                      fill="none"
-                      stroke="#ffffff"
-                      strokeWidth={Math.max(2.0, strokeW * 0.68)}
-                      strokeLinecap="round"
-                      strokeDasharray="2 14"
-                      opacity={0.9}
-                      pointerEvents="none"
-                    >
-                      <animate
-                        attributeName="stroke-dashoffset"
-                        from={wMetrics?.fromPinToPin ? '32' : '0'}
-                        to={wMetrics?.fromPinToPin ? '0' : '32'}
-                        dur={`${flowDur}s`}
-                        repeatCount="indefinite"
-                      />
-                    </path>
-                  )}
-
-                  {/* Jumper Wire Plug Tips seated visibly inside exact holes & pins */}
-                  <g pointerEvents="none">
-                    <circle
-                      cx={fromPos.x}
-                      cy={fromPos.y}
-                      r={isClassic ? 4.4 : fromIsBoard ? 3.5 : 3.0}
-                      fill={isClassic ? '#18181b' : effectiveColor}
-                      stroke="#0b0e14"
-                      strokeWidth={1.3}
-                    />
-                    <circle
-                      cx={fromPos.x}
-                      cy={fromPos.y}
-                      r={isClassic ? 2.6 : 1.35}
-                      fill={isClassic ? effectiveColor : '#fbbf24'}
-                    />
-                    {isClassic && (
-                      <circle cx={fromPos.x} cy={fromPos.y} r={1.2} fill="#e2e8f0" />
-                    )}
-                    <circle
-                      cx={toPos.x}
-                      cy={toPos.y}
-                      r={isClassic ? 4.4 : toIsBoard ? 3.5 : 3.0}
-                      fill={isClassic ? '#18181b' : effectiveColor}
-                      stroke="#0b0e14"
-                      strokeWidth={1.3}
-                    />
-                    <circle
-                      cx={toPos.x}
-                      cy={toPos.y}
-                      r={isClassic ? 2.6 : 1.35}
-                      fill={isClassic ? effectiveColor : '#fbbf24'}
-                    />
-                    {isClassic && (
-                      <circle cx={toPos.x} cy={toPos.y} r={1.2} fill="#e2e8f0" />
-                    )}
-                  </g>
-
-                  {/* Wire / Net Label badge */}
-                  {wire.label && routed?.midpoint && (
-                    <g
-                      transform={`translate(${routed.midpoint.x}, ${routed.midpoint.y})`}
-                      pointerEvents="none"
-                    >
-                      <rect
-                        x={-(wire.label.length * 3.3 + 6)}
-                        y={-8}
-                        width={wire.label.length * 6.6 + 12}
-                        height={15}
-                        rx={7.5}
-                        fill="#0f172a"
-                        stroke={effectiveColor}
-                        strokeWidth={1.3}
-                      />
-                      <text
-                        x={0}
-                        y={2.5}
-                        textAnchor="middle"
-                        fontSize="8"
-                        fontWeight="700"
-                        fontFamily="JetBrains Mono, monospace"
-                        fill="#f8fafc"
-                      >
-                        {wire.label}
-                      </text>
-                    </g>
-                  )}
-                </g>
-              );
-            })}
+            {marqueeBox && (
+              <rect
+                data-testid="marquee-box"
+                x={Math.min(marqueeBox.x1, marqueeBox.x2)}
+                y={Math.min(marqueeBox.y1, marqueeBox.y2)}
+                width={Math.abs(marqueeBox.x2 - marqueeBox.x1)}
+                height={Math.abs(marqueeBox.y2 - marqueeBox.y1)}
+                fill="rgba(255, 122, 61, 0.12)"
+                stroke="#ff7a3d"
+                strokeWidth={1.6}
+                strokeDasharray="5 4"
+                pointerEvents="none"
+              />
+            )}
 
             {draftFromPos && (
               <g pointerEvents="none">
@@ -1216,119 +1553,38 @@ export const CircuitCanvas: React.FC = () => {
                 )}
               </g>
             )}
-          </g>
 
-          {/* LAYER 5: Interactive Breadboard Hole Hit Targets (exact 9.8x9.8 cell per hole above wires so clicks hit the exact hole under pointer) */}
-          <g>
-            {breadboardParts.map((part) => {
-              const def = getPartDefinition(part.partId);
-              if (!def) return null;
-              const cx = def.width / 2;
-              const cy = def.height / 2;
+            {/* Attached Virtual Multimeter & Oscilloscope Probe Badges */}
+            {[
+              { probe: multimeterPosProbe, label: 'V+', fill: '#f43f5e' },
+              { probe: multimeterComProbe, label: 'COM', fill: '#14b8a6' },
+              { probe: scopeCh1Probe, label: 'CH1', fill: '#ff7a3d' },
+              { probe: scopeCh2Probe, label: 'CH2', fill: '#2dd4bf' },
+            ].map(({ probe, label, fill }, idx) => {
+              if (!probe) return null;
+              const pPart = partMap.get(probe.partInstanceId);
+              const pPin = normalizeLegacyBreadboardPinId(pPart?.partId ?? '', probe.pinId);
+              const pos = pinPositions.get(makePinKey(probe.partInstanceId, pPin));
+              if (!pos) return null;
+              const offsetY = -14 - idx * 2;
               return (
-                <g
-                  key={`bb-hit-${part.instanceId}`}
-                  transform={`translate(${part.x}, ${part.y}) rotate(${part.rotation}, ${cx}, ${cy})`}
-                >
-                  {def.pins.map((pin) => (
-                    <rect
-                      key={pin.id}
-                      x={pin.x - 4.9}
-                      y={pin.y - 4.9}
-                      width={9.8}
-                      height={9.8}
-                      rx={1.5}
-                      fill="transparent"
-                      className="cursor-crosshair"
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) =>
-                        handlePinClick(e, { partInstanceId: part.instanceId, pinId: pin.id })
-                      }
-                      onMouseEnter={() => {
-                        const worldPos = pinPositions.get(makePinKey(part.instanceId, pin.id));
-                        if (worldPos) {
-                          setHoveredPin({
-                            partInstanceId: part.instanceId,
-                            pin,
-                            worldX: worldPos.x,
-                            worldY: worldPos.y,
-                          });
-                        }
-                      }}
-                      onMouseLeave={() => setHoveredPin(null)}
-                    />
-                  ))}
-                </g>
-              );
-            })}
-          </g>
-
-          {/* LAYER 6: Live Reading Pills */}
-          <g pointerEvents="none">
-            {displayParts.map((part) => {
-              const def = getPartDefinition(part.partId);
-              if (!def) return null;
-              const runtime = snapshot?.partStates[part.instanceId] ?? EMPTY_RUNTIME_STATE;
-              const liveReading = isRunning ? def.getLiveReading?.(runtime, part.props) : null;
-              if (!liveReading) return null;
-
-              return (
-                <g
-                  key={`read-${part.instanceId}`}
-                  transform={`translate(${part.x + def.width / 2}, ${
-                    part.y +
-                    def.height / 2 +
-                    (part.rotation === 90 || part.rotation === 270
-                      ? def.width / 2
-                      : def.height / 2) +
-                    20
-                  })`}
-                >
-                  <rect
-                    x={-(liveReading.label.length * 3.4 + 10)}
-                    y={-9}
-                    width={liveReading.label.length * 6.8 + 20}
-                    height={18}
-                    rx={9}
-                    fill={
-                      liveReading.status === 'danger'
-                        ? 'rgba(239, 68, 68, 0.92)'
-                        : liveReading.status === 'warning'
-                        ? 'rgba(245, 158, 11, 0.92)'
-                        : isDarkTheme
-                        ? 'rgba(15, 23, 42, 0.85)'
-                        : 'rgba(255, 255, 255, 0.88)'
-                    }
-                    stroke={
-                      liveReading.status === 'danger'
-                        ? '#fca5a5'
-                        : liveReading.status === 'warning'
-                        ? '#fde68a'
-                        : 'rgba(255,122,61,0.45)'
-                    }
-                    strokeWidth={1}
-                  />
+                <g key={`${label}-${probe.partInstanceId}-${probe.pinId}`} pointerEvents="none">
+                  <circle cx={pos.x} cy={pos.y} r={5.5} fill="none" stroke={fill} strokeWidth={2} />
+                  <rect x={pos.x + 6} y={pos.y + offsetY - 9} width={28} height={14} rx={5} fill="#0b0e14" stroke={fill} strokeWidth={1.2} />
                   <text
-                    x={0}
-                    y={3}
+                    x={pos.x + 20}
+                    y={pos.y + offsetY}
                     textAnchor="middle"
-                    fontSize="9.5"
-                    fontWeight="600"
+                    fill="#f8fafc"
+                    fontSize={7.5}
+                    fontWeight={700}
                     fontFamily="JetBrains Mono, monospace"
-                    fill={
-                      liveReading.status === 'danger' || liveReading.status === 'warning'
-                        ? '#ffffff'
-                        : isDarkTheme
-                        ? '#f8fafc'
-                        : '#1e293b'
-                    }
                   >
-                    {liveReading.label}
+                    {label}
                   </text>
                 </g>
               );
             })}
-          </g>
         </g>
       </svg>
 
@@ -1437,6 +1693,16 @@ export const CircuitCanvas: React.FC = () => {
         </div>
       )}
 
+      {probeMode !== 'none' && (
+        <div
+          data-testid="probe-mode-banner"
+          className="glass-pill pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2 border border-orange-400/50 px-4 py-1.5 text-xs font-semibold text-orange-200 shadow-lg"
+        >
+          Click any component pin or breadboard hole to attach probe ({probeMode}) • Press{' '}
+          <kbd className="font-mono">Esc</kbd> to cancel
+        </div>
+      )}
+
       {/* Tidy Preview & Post-Apply Undo Bar */}
       {tidyPreview && (
         <div
@@ -1488,6 +1754,66 @@ export const CircuitCanvas: React.FC = () => {
             className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
           >
             Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Smart Checker visible "Fix wiring" banner when layout is messy or overlapping */}
+      {!tidyPreview &&
+        !lastTidyAppliedAt &&
+        diagnostics.some((d) => d.id === 'global_messy_wiring') && (
+          <div
+            data-testid="fix-wiring-suggestion"
+            className="glass-pill absolute left-1/2 top-3.5 z-20 flex -translate-x-1/2 items-center gap-2.5 border border-amber-400/50 bg-amber-500/15 px-3.5 py-1 text-xs shadow-lg"
+          >
+            <span className="font-medium text-[var(--text-primary)]">
+              Messy or overlapping wiring detected
+            </span>
+            <button
+              type="button"
+              onClick={handleFixWiringNow}
+              className="glass-accent-btn rounded-full px-3 py-0.5 text-[11px] font-semibold"
+            >
+              Fix wiring
+            </button>
+          </div>
+        )}
+
+      {/* Quick multi-wire selection action bar (recolor all selected wires, drag midpoint handle, or delete) */}
+      {selectedWireSet.size >= 1 && !tidyPreview && (
+        <div
+          data-testid="wire-selection-bar"
+          className="glass-pill absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 px-3.5 py-1.5 text-xs shadow-xl"
+        >
+          <span className="font-mono text-[11px] font-semibold text-[var(--text-primary)]">
+            {selectedWireSet.size} wire{selectedWireSet.size > 1 ? 's' : ''}
+          </span>
+          <div className="flex items-center gap-1" role="group" aria-label="Recolor selected wires">
+            {WIRE_COLORS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                aria-label={`Recolor wire ${c.label}`}
+                title={`Recolor ${c.label}`}
+                onClick={() => setWiresColor(Array.from(selectedWireSet), c.hex)}
+                className="h-4 w-4 rounded-full border border-white/60 transition hover:scale-125"
+                style={{ backgroundColor: c.hex }}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={deleteSelected}
+            className="rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-500/35 dark:text-rose-200"
+          >
+            Delete
+          </button>
+          <button
+            type="button"
+            onClick={clearSelection}
+            className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+          >
+            Done
           </button>
         </div>
       )}

@@ -1,7 +1,11 @@
 import React from 'react';
 import { ExternalLink, Gauge, HelpCircle, MessageSquarePlus, ShieldCheck, WifiOff, X } from 'lucide-react';
 import { GlassCircleButton } from '@/components/glass/GlassPrimitives';
-import { LiteModePreference, useUiStore } from '@/state/useUiStore';
+import {
+  liteModeToPerformanceTier,
+  PerformanceTier,
+  useUiStore,
+} from '@/state/useUiStore';
 
 interface SettingsPrivacyModalProps {
   open: boolean;
@@ -25,9 +29,11 @@ export const SettingsPrivacyModal: React.FC<SettingsPrivacyModalProps> = ({
 }) => {
   const liteMode = useUiStore((s) => s.liteMode);
   const autoLiteActive = useUiStore((s) => s.autoLiteActive);
-  const setLiteMode = useUiStore((s) => s.setLiteMode);
+  const setPerformanceTier = useUiStore((s) => s.setPerformanceTier);
   const autoOpenInspectorOnSelect = useUiStore((s) => s.autoOpenInspectorOnSelect);
   const setAutoOpenInspectorOnSelect = useUiStore((s) => s.setAutoOpenInspectorOnSelect);
+  const realWorldMode = useUiStore((s) => s.realWorldMode);
+  const setRealWorldMode = useUiStore((s) => s.setRealWorldMode);
 
   if (!open) return null;
 
@@ -35,10 +41,11 @@ export const SettingsPrivacyModal: React.FC<SettingsPrivacyModalProps> = ({
     typeof window !== 'undefined' &&
     ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
 
-  const options: Array<{ id: LiteModePreference; label: string; hint: string }> = [
-    { id: 'auto', label: 'Auto (FPS)', hint: 'Drops blur if <38 fps' },
-    { id: 'on', label: 'Lite On', hint: 'Best for older laptops' },
-    { id: 'off', label: 'Full Glass', hint: 'Always full blur & glow' },
+  const activeTier = liteModeToPerformanceTier(liteMode);
+  const options: Array<{ id: PerformanceTier; label: string; hint: string }> = [
+    { id: 'auto', label: 'Auto', hint: 'Drops blur if <44 fps' },
+    { id: 'high', label: 'High', hint: 'Full glass, glow & 3D' },
+    { id: 'lite', label: 'Lite', hint: 'Best for older laptops' },
   ];
 
   return (
@@ -60,26 +67,30 @@ export const SettingsPrivacyModal: React.FC<SettingsPrivacyModalProps> = ({
           </GlassCircleButton>
         </div>
 
-        {/* Lite Mode */}
+        {/* Performance */}
         <section className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Graphics &amp; Lite Mode
+              Performance
             </span>
-            <span className="rounded-full border border-[var(--glass-border)] bg-[var(--pill-bg)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
-              {liteMode === 'on' || (liteMode === 'auto' && autoLiteActive)
+            <span
+              data-testid="perf-status-badge"
+              className="rounded-full border border-[var(--glass-border)] bg-[var(--pill-bg)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]"
+            >
+              {activeTier === 'lite' || (activeTier === 'auto' && autoLiteActive)
                 ? 'Lite Active'
-                : 'Full Glass'}
+                : 'High Quality'}
             </span>
           </div>
           <div className="grid grid-cols-3 gap-2">
             {options.map((opt) => {
-              const active = liteMode === opt.id;
+              const active = activeTier === opt.id;
               return (
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setLiteMode(opt.id)}
+                  data-testid={`perf-tier-${opt.id}`}
+                  onClick={() => setPerformanceTier(opt.id)}
                   className={`glass-focus rounded-xl border px-2.5 py-2 text-left transition ${
                     active
                       ? 'glass-accent-btn font-semibold'
@@ -102,6 +113,23 @@ export const SettingsPrivacyModal: React.FC<SettingsPrivacyModalProps> = ({
               aria-label="Auto-open Info panel when selecting a part"
               checked={autoOpenInspectorOnSelect}
               onChange={(e) => setAutoOpenInspectorOnSelect(e.target.checked)}
+              className="h-4 w-4 accent-orange-500"
+            />
+          </label>
+
+          <label className="mt-2 flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-[var(--glass-border)] bg-[var(--pill-bg)] px-3 py-2 text-xs text-[var(--text-primary)]">
+            <span>
+              Real world mode{' '}
+              <span className="text-[10px] text-[var(--text-muted)]">
+                (sensor noise &amp; thermal drift)
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              data-testid="real-world-mode-toggle"
+              aria-label="Real world mode (sensor noise and drift)"
+              checked={realWorldMode}
+              onChange={(e) => setRealWorldMode(e.target.checked)}
               className="h-4 w-4 accent-orange-500"
             />
           </label>

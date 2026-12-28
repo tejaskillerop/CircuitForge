@@ -25,6 +25,9 @@ const SerialMonitorPanel = lazy(() =>
 const OscilloscopePanel = lazy(() =>
   import('@/components/telemetry/OscilloscopePanel').then((m) => ({ default: m.OscilloscopePanel }))
 );
+const MultimeterPanel = lazy(() =>
+  import('@/components/telemetry/MultimeterPanel').then((m) => ({ default: m.MultimeterPanel }))
+);
 const MentorChatDrawer = lazy(() =>
   import('@/components/mentor/MentorChatDrawer').then((m) => ({ default: m.MentorChatDrawer }))
 );
@@ -63,6 +66,11 @@ const SettingsPrivacyModal = lazy(() =>
     default: m.SettingsPrivacyModal,
   }))
 );
+const LandingPage = lazy(() =>
+  import('@/components/landing/LandingPage').then((m) => ({
+    default: m.LandingPage,
+  }))
+);
 
 export const App: React.FC = () => {
   const backdropId = useCircuitStore((s) => s.backdrop);
@@ -72,14 +80,20 @@ export const App: React.FC = () => {
   const reportOpen = useUiStore((s) => s.reportOpen);
   const galleryOpen = useUiStore((s) => s.galleryOpen);
   const isScopeOpen = useUiStore((s) => s.isScopeOpen);
+  const isMultimeterOpen = useUiStore((s) => s.isMultimeterOpen);
   const liteMode = useUiStore((s) => s.liteMode);
   const autoLiteActive = useUiStore((s) => s.autoLiteActive);
+  const isSmallScreen = useUiStore((s) => s.isSmallScreen);
+  const smallScreenNoticeDismissed = useUiStore((s) => s.smallScreenNoticeDismissed);
   const autoOpenInspectorOnSelect = useUiStore((s) => s.autoOpenInspectorOnSelect);
   const tourOpen = useUiStore((s) => s.tourOpen);
   const settingsOpen = useUiStore((s) => s.settingsOpen);
+  const landingOpen = useUiStore((s) => s.landingOpen);
   const setReportOpen = useUiStore((s) => s.setReportOpen);
   const setGalleryOpen = useUiStore((s) => s.setGalleryOpen);
   const setAutoLiteActive = useUiStore((s) => s.setAutoLiteActive);
+  const setIsSmallScreen = useUiStore((s) => s.setIsSmallScreen);
+  const dismissSmallScreenNotice = useUiStore((s) => s.dismissSmallScreenNotice);
   const setInspectorOpen = useUiStore((s) => s.setInspectorOpen);
   const setTourOpen = useUiStore((s) => s.setTourOpen);
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
@@ -119,6 +133,14 @@ export const App: React.FC = () => {
   }, [setTourOpen]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncSmallScreen = () => setIsSmallScreen(window.innerWidth < 768);
+    syncSmallScreen();
+    window.addEventListener('resize', syncSmallScreen, { passive: true });
+    return () => window.removeEventListener('resize', syncSmallScreen);
+  }, [setIsSmallScreen]);
+
+  useEffect(() => {
     if (liteMode !== 'auto' || typeof requestAnimationFrame === 'undefined') return;
     let rafId = 0;
     let frames = 0;
@@ -128,11 +150,11 @@ export const App: React.FC = () => {
     const tick = (now: number) => {
       frames += 1;
       const elapsed = now - windowStart;
-      if (elapsed >= 1500) {
+      if (elapsed >= 650) {
         const fps = (frames * 1000) / elapsed;
-        if (fps < 36) {
+        if (fps < 44) {
           lowWindows += 1;
-          if (lowWindows >= 2) {
+          if (lowWindows >= 2 || fps < 28) {
             setAutoLiteActive(true);
           }
         } else {
@@ -174,6 +196,14 @@ export const App: React.FC = () => {
     );
   }
 
+  if (landingOpen) {
+    return (
+      <Suspense fallback={null}>
+        <LandingPage />
+      </Suspense>
+    );
+  }
+
   return (
     <div
       data-theme={theme.isDark ? 'dark' : 'light'}
@@ -209,6 +239,27 @@ export const App: React.FC = () => {
         onOpenGallery={() => setGalleryOpen(true)}
       />
 
+      {/* Friendly small-screen / phone recommendation banner (starts in Lite mode automatically) */}
+      {isSmallScreen && !smallScreenNoticeDismissed && (
+        <div
+          data-testid="small-screen-banner"
+          role="status"
+          className="glass-pill relative z-20 mx-auto mt-1.5 flex max-w-full items-center gap-2 px-3 py-1 text-[11px] text-amber-950 dark:text-amber-200"
+        >
+          <span>
+            Small screen detected — running in <strong>Lite mode</strong>. A laptop is recommended for full circuit building.
+          </span>
+          <button
+            type="button"
+            aria-label="Dismiss small screen recommendation"
+            onClick={dismissSmallScreenNotice}
+            className="rounded-full px-1.5 py-0.5 text-xs font-bold hover:bg-white/15"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       {/* Full-bleed Canvas Area with Left Rail & Floating On-Demand Side Panels */}
       <main className="relative z-10 my-2.5 flex min-h-0 flex-1 gap-2.5 sm:gap-3">
         <SpatialSideRail />
@@ -231,6 +282,7 @@ export const App: React.FC = () => {
         {isCodeDrawerOpen && <CodeEditorDrawer />}
         {isSerialOpen && <SerialMonitorPanel />}
         {isScopeOpen && <OscilloscopePanel />}
+        {isMultimeterOpen && <MultimeterPanel />}
         {isMentorOpen && <MentorChatDrawer />}
         {isProfileOpen && <ProfileBadgesModal />}
         {recentBadgeToast && <BadgeUnlockToast />}

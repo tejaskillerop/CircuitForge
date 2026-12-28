@@ -20,6 +20,11 @@ import { computeTidyLayout } from '@/utils/tidyLayout';
 import { GlassCircleButton, GlassPillButton } from '@/components/glass/GlassPrimitives';
 import { WireSettingsPanel } from '@/components/canvas/WireSettingsPanel';
 
+const ZoomPercentLabel: React.FC = React.memo(() => {
+  const pct = useCircuitStore((s) => Math.round(s.viewport.zoom * 100));
+  return <span>{pct}%</span>;
+});
+
 export const BottomDock: React.FC = () => {
   const customWireTriggerRef = useRef<HTMLDivElement | null>(null);
   const [isWireDropdownOpen, setIsWireDropdownOpen] = useState(false);
@@ -29,7 +34,6 @@ export const BottomDock: React.FC = () => {
   const activeTool = useCircuitStore((s) => s.activeTool);
   const wireColor = useCircuitStore((s) => s.wireColor);
   const gridSnap = useCircuitStore((s) => s.gridSnap);
-  const viewport = useCircuitStore((s) => s.viewport);
   const selectedPartIds = useCircuitStore((s) => s.selectedPartIds);
   const selectedWireId = useCircuitStore((s) => s.selectedWireId);
   const selectedWireIds = useCircuitStore((s) => s.selectedWireIds);
@@ -248,7 +252,7 @@ export const BottomDock: React.FC = () => {
           title="Reset zoom and pan"
           className="glass-focus flex items-center gap-1 rounded-full px-2 py-1 font-mono text-xs font-medium text-[var(--text-primary)] hover:bg-white/20"
         >
-          <span>{Math.round(viewport.zoom * 100)}%</span>
+          <ZoomPercentLabel />
           <RotateCcw className="h-3 w-3 opacity-70" />
         </button>
 

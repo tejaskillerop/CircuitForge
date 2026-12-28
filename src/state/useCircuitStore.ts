@@ -79,6 +79,7 @@ interface CircuitStoreState {
 
   selectPart: (instanceId: string | null, additive?: boolean) => void;
   selectWire: (wireId: string | null, additive?: boolean) => void;
+  setMarqueeSelection: (partIds: string[], wireIds: string[], additive?: boolean) => void;
   selectAll: () => void;
   clearSelection: () => void;
 
@@ -103,6 +104,8 @@ interface CircuitStoreState {
 
   addWire: (from: WireEndpoint, to: WireEndpoint, color?: string) => string | null;
   setWireInstanceColor: (wireId: string, color: string) => void;
+  setWiresColor: (wireIds: string[], color: string) => void;
+  setWireRouteOffset: (wireId: string, routeOffset: number, recordHistory?: boolean) => void;
   setWireLabel: (wireId: string, label: string) => void;
   deleteWire: (wireId: string) => void;
   applyTidySnapshot: (nextParts: PartInstance[], nextWires: WireInstance[]) => void;
@@ -419,6 +422,42 @@ export const useCircuitStore = create<CircuitStoreState>((set, get) => ({
       future: [],
       wires: s.wires.map((w) => (w.id === wireId ? { ...w, color } : w)),
     })),
+
+  setWiresColor: (wireIds, color) =>
+    set((s) => {
+      if (wireIds.length === 0) return s;
+      const targetSet = new Set(wireIds);
+      return {
+        past: [...s.past.slice(-49), cloneSnapshot(s.parts, s.wires)],
+        future: [],
+        wires: s.wires.map((w) => (targetSet.has(w.id) ? { ...w, color } : w)),
+      };
+    }),
+
+  setWireRouteOffset: (wireId, routeOffset, recordHistory = false) =>
+    set((s) => ({
+      ...(recordHistory
+        ? { past: [...s.past.slice(-49), cloneSnapshot(s.parts, s.wires)], future: [] }
+        : {}),
+      wires: s.wires.map((w) =>
+        w.id === wireId ? { ...w, routeOffset: Math.max(-180, Math.min(180, routeOffset)) } : w
+      ),
+    })),
+
+  setMarqueeSelection: (partIds, wireIds, additive = false) =>
+    set((s) => {
+      const nextParts = additive
+        ? Array.from(new Set([...s.selectedPartIds, ...partIds]))
+        : Array.from(new Set(partIds));
+      const nextWires = additive
+        ? Array.from(new Set([...s.selectedWireIds, ...wireIds]))
+        : Array.from(new Set(wireIds));
+      return {
+        selectedPartIds: nextParts,
+        selectedWireIds: nextWires,
+        selectedWireId: nextWires.length === 1 && nextParts.length === 0 ? nextWires[0] : null,
+      };
+    }),
 
   setWireLabel: (wireId, label) =>
     set((s) => ({

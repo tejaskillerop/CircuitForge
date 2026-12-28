@@ -100,22 +100,26 @@ function sideUnitVector(side: PinSide): Point2D {
 function cubicMidpoint(
   from: WorldPinPosition,
   to: { x: number; y: number; side?: PinSide },
-  isBreadboardJumper: boolean
+  isBreadboardJumper: boolean,
+  routeOffset = 0
 ): Point2D {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const dist = Math.hypot(dx, dy);
+  const safeDist = Math.max(1, dist);
+  const perpX = (-dy / safeDist) * routeOffset;
+  const perpY = (dx / safeDist) * routeOffset;
 
   let c1: Point2D;
   let c2: Point2D;
   if (isBreadboardJumper) {
     if (Math.abs(dx) >= 14) {
       const archDir = from.side === 'bottom' && to.side === 'bottom' ? 1 : -1;
-      const arc = Math.min(72, Math.max(22, dist * 0.32));
-      c1 = { x: from.x, y: from.y + archDir * arc };
-      c2 = { x: to.x, y: to.y + archDir * arc };
+      const arc = Math.min(72, Math.max(22, dist * 0.32)) + routeOffset * 0.45 * archDir;
+      c1 = { x: from.x + perpX * 0.25, y: from.y + archDir * arc + perpY * 0.25 };
+      c2 = { x: to.x + perpX * 0.25, y: to.y + archDir * arc + perpY * 0.25 };
     } else {
-      const bow = Math.min(34, Math.max(16, dist * 0.48));
+      const bow = Math.min(34, Math.max(16, dist * 0.48)) + routeOffset * 0.5;
       c1 = { x: from.x - bow, y: from.y };
       c2 = { x: to.x - bow, y: to.y };
     }
@@ -125,8 +129,8 @@ function cubicMidpoint(
     const v2 = to.side
       ? sideUnitVector(to.side)
       : { x: Math.sign(from.x - to.x) || 0, y: Math.sign(from.y - to.y) || 0 };
-    c1 = { x: from.x + v1.x * handle, y: from.y + v1.y * handle };
-    c2 = { x: to.x + v2.x * handle, y: to.y + v2.y * handle };
+    c1 = { x: from.x + v1.x * handle + perpX, y: from.y + v1.y * handle + perpY };
+    c2 = { x: to.x + v2.x * handle + perpX, y: to.y + v2.y * handle + perpY };
   }
 
   return {
@@ -286,7 +290,7 @@ function polylineToSvgPath(
 
       if (emitBridges) {
         const crossings = findCrossingsOnSegment(seg, priorSegs);
-        const hopR = 5;
+        const hopR = 6.5;
         for (const c of crossings) {
           if (isHorizontal) {
             const dir = Math.sign(endPt.x - startPt.x);
@@ -566,18 +570,47 @@ export function routeAllWires(params: {
       const isJumper =
         (fromPart ? isBreadboardPartId(fromPart.partId) : false) ||
         (toPart ? isBreadboardPartId(toPart.partId) : false);
-      const path = buildWirePath(fromPos, toPos, { isBreadboardJumper: isJumper });
-      const midpoint = cubicMidpoint(fromPos, toPos, isJumper);
+
+      let effOffset = w.routeOffset ?? 0;
+      let crossedObstacle = false;
+      const obs = baseObstacles.filter(
+        (b) => b.instanceId !== w.from.partInstanceId && b.instanceId !== w.to.partInstanceId
+      );
+      const blockingObs = obs.find((b) => segmentIntersectsBox(fromPos, toPos, b));
+      if (blockingObs && w.routeOffset === undefined) {
+        crossedObstacle = true;
+        // Bow smoothly perpendicular away from the blocking part center
+        const midX = (fromPos.x + toPos.x) / 2;
+        const midY = (fromPos.y + toPos.y) / 2;
+        const boxCx = (blockingObs.minX + blockingObs.maxX) / 2;
+        const boxCy = (blockingObs.minY + blockingObs.maxY) / 2;
+        const dx = toPos.x - fromPos.x;
+        const dy = toPos.y - fromPos.y;
+        const nx = -dy;
+        const ny = dx;
+        const dot = (midX - boxCx) * nx + (midY - boxCy) * ny;
+        const span = Math.max(blockingObs.maxX - blockingObs.minX, blockingObs.maxY - blockingObs.minY);
+        effOffset = (dot >= 0 ? 1 : -1) * Math.min(115, Math.max(48, span * 0.72));
+      } else if (blockingObs) {
+        crossedObstacle = true;
+      }
+
+      const path = buildWirePath(fromPos, toPos, {
+        isBreadboardJumper: isJumper,
+        routeOffset: effOffset,
+      });
+      const midpoint = cubicMidpoint(fromPos, toPos, isJumper, effOffset);
       result.set(w.id, {
         wireId: w.id,
         path,
         points: [
           { x: fromPos.x, y: fromPos.y },
+          midpoint,
           { x: toPos.x, y: toPos.y },
         ],
         midpoint,
         bridgeCount: 0,
-        crossedObstacle: false,
+        crossedObstacle,
       });
     }
     return result;
@@ -592,6 +625,10 @@ export function routeAllWires(params: {
       const fromPos = pinPositions.get(`${w.from.partInstanceId}:${fromPin}`);
       const toPos = pinPositions.get(`${w.to.partInstanceId}:${toPin}`);
       if (!fromPos || !toPos) continue;
+      const obs = baseObstacles.filter(
+        (b) => b.instanceId !== w.from.partInstanceId && b.instanceId !== w.to.partInstanceId
+      );
+      const crossedObstacle = obs.some((b) => segmentIntersectsBox(fromPos, toPos, b));
       result.set(w.id, {
         wireId: w.id,
         path: `M ${fromPos.x} ${fromPos.y} L ${toPos.x} ${toPos.y}`,
@@ -601,13 +638,14 @@ export function routeAllWires(params: {
         ],
         midpoint: { x: (fromPos.x + toPos.x) / 2, y: (fromPos.y + toPos.y) / 2 },
         bridgeCount: 0,
-        crossedObstacle: false,
+        crossedObstacle,
       });
     }
     return result;
   }
 
   if (style === 'octilinear') {
+    const priorSegsOct: Segment2D[] = [];
     for (const w of wires) {
       const fromPart = partMap.get(w.from.partInstanceId);
       const toPart = partMap.get(w.to.partInstanceId);
@@ -619,15 +657,24 @@ export function routeAllWires(params: {
       const obs = baseObstacles.filter(
         (b) => b.instanceId !== w.from.partInstanceId && b.instanceId !== w.to.partInstanceId
       );
-      const pts = buildOctilinearPoints(fromPos, toPos, obs);
-      const { path } = polylineToSvgPath(pts, 4, [], false);
+      let pts = buildOctilinearPoints(fromPos, toPos, obs);
+      if (w.routeOffset && pts.length >= 3) {
+        const off = w.routeOffset;
+        pts = pts.map((pt, idx) =>
+          idx > 0 && idx < pts.length - 1 ? { x: pt.x, y: pt.y + off } : pt
+        );
+      }
+      const { path, bridgeCount, newSegs } = polylineToSvgPath(pts, 4, priorSegsOct, true);
+      priorSegsOct.push(...newSegs);
       result.set(w.id, {
         wireId: w.id,
         path,
         points: pts,
         midpoint: computePolylineMidpoint(pts),
-        bridgeCount: 0,
-        crossedObstacle: false,
+        bridgeCount,
+        crossedObstacle: obs.some((o) =>
+          pts.some((pt, idx) => idx > 0 && idx < pts.length - 1 && pointInsideBox(pt.x, pt.y, o))
+        ),
       });
     }
     return result;
@@ -841,4 +888,156 @@ export function getSemanticWireColor(
   if (hasClockOrI2c) return '#8b5cf6'; // Violet for I2C/SPI
   if (hasPwmOrAnalog) return '#f59e0b'; // Amber for PWM / Analog
   return '#3b82f6'; // Blue for digital / general signals
+}
+
+export interface WiringLayoutAnalysis {
+  messy: boolean;
+  overlapPairs: number;
+  crossingCount: number;
+  obstacleHitCount: number;
+  affectedPartIds: string[];
+  affectedWireIds: string[];
+  summary: string;
+}
+
+/**
+ * Checks whether parts physically overlap or wires form multiple crossings/pass directly across components.
+ */
+export function analyzeWiringLayout(params: {
+  parts: PartInstance[];
+  wires: WireInstance[];
+  getDef: (partId: string) => PartDefinition | undefined;
+}): WiringLayoutAnalysis {
+  const { parts, wires, getDef } = params;
+  // Unpositioned headless circuits (all parts at default 0,0) have no canvas geometry to check
+  if (parts.length > 0 && parts.every((p) => p.x === 0 && p.y === 0)) {
+    return {
+      messy: false,
+      overlapPairs: 0,
+      crossingCount: 0,
+      obstacleHitCount: 0,
+      affectedPartIds: [],
+      affectedWireIds: [],
+      summary: 'Layout is clean.',
+    };
+  }
+  const nonBoard = parts.filter((p) => !isBreadboardPartId(p.partId));
+  const boxes = nonBoard
+    .map((p) => {
+      const def = getDef(p.partId);
+      // Negative pad (-6px) requires genuine visual body overlap, not tight adjacent placement
+      return def ? getPartWorldBox(p, def, -6) : null;
+    })
+    .filter((b): b is WorldBox => Boolean(b));
+
+  const overlappingPartSet = new Set<string>();
+  let overlapPairs = 0;
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i];
+      const b = boxes[j];
+      const overlaps =
+        a.minX < b.maxX && a.maxX > b.minX && a.minY < b.maxY && a.maxY > b.minY;
+      if (overlaps) {
+        overlapPairs += 1;
+        overlappingPartSet.add(a.instanceId);
+        overlappingPartSet.add(b.instanceId);
+      }
+    }
+  }
+
+  // Approximate chord crossings and component-body interceptions in world space
+  const pinCenters = new Map<string, Point2D>();
+  for (const p of parts) {
+    const def = getDef(p.partId);
+    if (!def) continue;
+    const cx = def.width / 2;
+    const cy = def.height / 2;
+    for (const pin of def.pins) {
+      const dx = pin.x - cx;
+      const dy = pin.y - cy;
+      let rx = dx;
+      let ry = dy;
+      if (p.rotation === 90) {
+        rx = -dy;
+        ry = dx;
+      } else if (p.rotation === 180) {
+        rx = -dx;
+        ry = -dy;
+      } else if (p.rotation === 270) {
+        rx = dy;
+        ry = -dx;
+      }
+      pinCenters.set(`${p.instanceId}:${pin.id}`, { x: p.x + cx + rx, y: p.y + cy + ry });
+    }
+  }
+
+  const partMap = new Map(parts.map((p) => [p.instanceId, p]));
+  const wireChords: Array<{ id: string; a: Point2D; b: Point2D; fromPart: string; toPart: string }> = [];
+  const affectedWireSet = new Set<string>();
+  let obstacleHitCount = 0;
+
+  for (const w of wires) {
+    const fp = normalizeLegacyBreadboardPinId(partMap.get(w.from.partInstanceId)?.partId ?? '', w.from.pinId);
+    const tp = normalizeLegacyBreadboardPinId(partMap.get(w.to.partInstanceId)?.partId ?? '', w.to.pinId);
+    const a = pinCenters.get(`${w.from.partInstanceId}:${fp}`);
+    const b = pinCenters.get(`${w.to.partInstanceId}:${tp}`);
+    if (!a || !b) continue;
+    wireChords.push({ id: w.id, a, b, fromPart: w.from.partInstanceId, toPart: w.to.partInstanceId });
+
+    const hitsBox = boxes.some(
+      (box) =>
+        box.instanceId !== w.from.partInstanceId &&
+        box.instanceId !== w.to.partInstanceId &&
+        segmentIntersectsBox(a, b, box)
+    );
+    if (hitsBox) {
+      obstacleHitCount += 1;
+      affectedWireSet.add(w.id);
+    }
+  }
+
+  const ccw = (p1: Point2D, p2: Point2D, p3: Point2D) =>
+    (p3.y - p1.y) * (p2.x - p1.x) > (p2.y - p1.y) * (p3.x - p1.x);
+  const segCrosses = (a: Point2D, b: Point2D, c: Point2D, d: Point2D) => {
+    if (
+      Math.hypot(a.x - c.x, a.y - c.y) < 3 ||
+      Math.hypot(a.x - d.x, a.y - d.y) < 3 ||
+      Math.hypot(b.x - c.x, b.y - c.y) < 3 ||
+      Math.hypot(b.x - d.x, b.y - d.y) < 3
+    ) {
+      return false;
+    }
+    return ccw(a, c, d) !== ccw(b, c, d) && ccw(a, b, c) !== ccw(a, b, d);
+  };
+
+  let crossingCount = 0;
+  for (let i = 0; i < wireChords.length; i++) {
+    for (let j = i + 1; j < wireChords.length; j++) {
+      if (segCrosses(wireChords[i].a, wireChords[i].b, wireChords[j].a, wireChords[j].b)) {
+        crossingCount += 1;
+        affectedWireSet.add(wireChords[i].id);
+        affectedWireSet.add(wireChords[j].id);
+      }
+    }
+  }
+
+  const messy =
+    overlapPairs >= 1 ||
+    crossingCount >= 8 ||
+    (wires.length >= 6 && obstacleHitCount >= 5);
+  const reasons: string[] = [];
+  if (overlapPairs > 0) reasons.push(`${overlapPairs} overlapping part pair${overlapPairs > 1 ? 's' : ''}`);
+  if (obstacleHitCount > 0) reasons.push(`${obstacleHitCount} wire${obstacleHitCount > 1 ? 's' : ''} crossing parts`);
+  if (crossingCount > 0) reasons.push(`${crossingCount} wire crossing${crossingCount > 1 ? 's' : ''}`);
+
+  return {
+    messy,
+    overlapPairs,
+    crossingCount,
+    obstacleHitCount,
+    affectedPartIds: Array.from(overlappingPartSet),
+    affectedWireIds: Array.from(affectedWireSet),
+    summary: reasons.length > 0 ? reasons.join(', ') : 'Layout is clean.',
+  };
 }

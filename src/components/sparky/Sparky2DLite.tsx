@@ -21,7 +21,7 @@ interface Sparky2DLiteProps {
  * glowing warm yellow line-art expression, headphone ear-cups, two tiny top antenna nubs,
  * and a chunky matte dark body with stubby arms and legs.
  */
-export const Sparky2DLite: React.FC<Sparky2DLiteProps> = ({
+export const Sparky2DLite: React.FC<Sparky2DLiteProps> = React.memo(({
   mood,
   faceOverride = null,
   sizePx,
@@ -326,6 +326,6 @@ export const Sparky2DLite: React.FC<Sparky2DLiteProps> = ({
       </svg>
     </div>
   );
-};
+});
 
 export default Sparky2DLite;

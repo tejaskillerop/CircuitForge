@@ -7,6 +7,7 @@ import { ARDUINO_PIN_MAP, AvrRunner, UnoPinElectricalState } from '@/engine/avrR
 import { runSmartChecker } from '@/checker/runner';
 import { Diagnostic, WireEndpoint } from '@/parts/types';
 import { useCircuitStore } from './useCircuitStore';
+import { useUiStore } from './useUiStore';
 
 export interface MentorCanvasHighlight {
   partInstanceIds: string[];
@@ -48,6 +49,19 @@ let compiledProgMem: Uint16Array | null = null;
 let compiledSource = '';
 let rafHandle: number | null = null;
 let lastFrameTime = 0;
+let lastSolveTime = 0;
+let lastPinSig = '';
+let workerInFlight = false;
+let latestRecomputeSeq = 0;
+
+function computePinSignature(pins: Record<string, UnoPinElectricalState>): string {
+  let sig = '';
+  for (const k of Object.keys(pins)) {
+    const p = pins[k];
+    sig += `${k}:${p.isOutput ? 1 : 0}:${p.isPullup ? 1 : 0}:${Math.round(p.voltage * 100)}:${p.pwmDuty !== null ? Math.round(p.pwmDuty * 100) : 'n'}|`;
+  }
+  return sig;
+}
 
 const MCU_BOARD_IDS = new Set([
   'arduino-uno',
@@ -96,12 +110,47 @@ function syncExternalVoltagesToAvr(snapshot: SimulationSnapshot): void {
   }
 }
 
+let realWorldInterval: number | null = null;
+
 function stopLoop(): void {
   if (rafHandle !== null && typeof cancelAnimationFrame === 'function') {
     cancelAnimationFrame(rafHandle);
     rafHandle = null;
   }
+  if (realWorldInterval !== null && typeof window !== 'undefined') {
+    window.clearInterval(realWorldInterval);
+    realWorldInterval = null;
+  }
   lastFrameTime = 0;
+}
+
+function syncRealWorldTicker(): void {
+  if (typeof window === 'undefined') return;
+  const { isRunning } = useCircuitStore.getState();
+  const { realWorldMode } = useUiStore.getState();
+  if (!isRunning || !realWorldMode || activeRunner) {
+    if (realWorldInterval !== null) {
+      window.clearInterval(realWorldInterval);
+      realWorldInterval = null;
+    }
+    return;
+  }
+  if (realWorldInterval === null) {
+    realWorldInterval = window.setInterval(() => {
+      const state = useCircuitStore.getState();
+      if (!state.isRunning || !useUiStore.getState().realWorldMode || activeRunner) {
+        if (realWorldInterval !== null) {
+          window.clearInterval(realWorldInterval);
+          realWorldInterval = null;
+        }
+        return;
+      }
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const nextMs = useSimulationStore.getState().simTimeMs + 200;
+      useSimulationStore.setState({ simTimeMs: nextMs });
+      useSimulationStore.getState().recompute();
+    }, 200);
+  }
 }
 
 function startRunnerIfNeeded(forceReset = false): boolean {
@@ -110,6 +159,7 @@ function startRunnerIfNeeded(forceReset = false): boolean {
   if (!mcu) {
     activeRunner = null;
     stopLoop();
+    syncRealWorldTicker();
     return true;
   }
 
@@ -156,34 +206,91 @@ function startRunnerIfNeeded(forceReset = false): boolean {
 
   if (isRunning && activeRunner && rafHandle === null && typeof requestAnimationFrame === 'function') {
     lastFrameTime = performance.now();
+    lastSolveTime = 0;
+    lastPinSig = '';
     const tick = (now: number) => {
       const state = useCircuitStore.getState();
       if (!state.isRunning || !activeRunner) {
         rafHandle = null;
         return;
       }
-      const dtMs = Math.min(25, Math.max(4, now - lastFrameTime));
+      if (typeof document !== 'undefined' && document.hidden) {
+        lastFrameTime = now;
+        rafHandle = requestAnimationFrame(tick);
+        return;
+      }
+
+      const rawDt = now - lastFrameTime;
+      // Throttle AVR step cadence (~30Hz max) so slow CPUs stay responsive at 45-60fps UI pan/zoom
+      if (rawDt < 26) {
+        rafHandle = requestAnimationFrame(tick);
+        return;
+      }
+      const stepBudgetMs = Math.min(18, Math.max(4, rawDt * 0.55));
       lastFrameTime = now;
 
-      activeRunner.stepMs(dtMs);
-      const nextSimTimeMs = useSimulationStore.getState().simTimeMs + dtMs;
-      const internal = buildPartInternalStates();
-      const snapshot = solveCircuitDC(
-        state.parts,
-        state.wires,
-        nextSimTimeMs / 1000,
-        true,
-        internal
-      );
-      syncExternalVoltagesToAvr(snapshot);
-      const diagnostics = runSmartChecker(state.parts, state.wires, snapshot);
+      const tStart = performance.now();
+      activeRunner.stepMs(stepBudgetMs);
+      const stepCostMs = performance.now() - tStart;
+      // Yield immediately if AVR stepping took significant time on a throttled CPU
+      if (stepCostMs > 18) {
+        lastFrameTime = performance.now() + 18;
+      }
 
-      useSimulationStore.setState({
-        snapshot,
-        diagnostics,
-        simTimeMs: nextSimTimeMs,
-        serialOutput: activeRunner.getSerialOutput(),
-      });
+      const nextSimTimeMs = useSimulationStore.getState().simTimeMs + stepBudgetMs;
+      const serialNow = activeRunner.getSerialOutput();
+      const internal = buildPartInternalStates();
+      const mcuPins = internal ? (Object.values(internal)[0]?.unoPins as Record<string, UnoPinElectricalState> | undefined) : undefined;
+      const pinSig = mcuPins ? computePinSignature(mcuPins) : '';
+      const pinsChanged = pinSig !== lastPinSig;
+
+      if (pinsChanged || now - lastSolveTime >= 160) {
+        lastPinSig = pinSig;
+        lastSolveTime = now;
+
+        if (typeof Worker !== 'undefined' && (state.parts.length > 10 || state.wires.length > 16)) {
+          if (!workerInFlight) {
+            workerInFlight = true;
+            const jobParts = state.parts;
+            const jobWires = state.wires;
+            void solveCircuitInWorker(jobParts, jobWires, {
+              simTimeSec: nextSimTimeMs / 1000,
+              isRunning: true,
+              partInternalStates: internal,
+              realWorldMode: useUiStore.getState().realWorldMode,
+            }).then(({ snapshot, diagnostics }) => {
+              workerInFlight = false;
+              if (!useCircuitStore.getState().isRunning) return;
+              syncExternalVoltagesToAvr(snapshot);
+              useSimulationStore.setState({
+                snapshot,
+                diagnostics,
+                simTimeMs: nextSimTimeMs,
+                serialOutput: activeRunner?.getSerialOutput() ?? serialNow,
+              });
+            });
+          }
+        } else {
+          const snapshot = solveCircuitDC(
+            state.parts,
+            state.wires,
+            nextSimTimeMs / 1000,
+            true,
+            internal,
+            useUiStore.getState().realWorldMode
+          );
+          syncExternalVoltagesToAvr(snapshot);
+          const diagnostics = runSmartChecker(state.parts, state.wires, snapshot);
+          useSimulationStore.setState({
+            snapshot,
+            diagnostics,
+            simTimeMs: nextSimTimeMs,
+            serialOutput: serialNow,
+          });
+        }
+      } else if (serialNow !== useSimulationStore.getState().serialOutput) {
+        useSimulationStore.setState({ serialOutput: serialNow, simTimeMs: nextSimTimeMs });
+      }
 
       rafHandle = requestAnimationFrame(tick);
     };
@@ -209,20 +316,23 @@ export const useSimulationStore = create<SimulationStoreState>((set) => ({
     const { parts, wires, isRunning } = useCircuitStore.getState();
     const internal = buildPartInternalStates();
     const simTimeSec = useSimulationStore.getState().simTimeMs / 1000;
+    const realWorldMode = useUiStore.getState().realWorldMode;
 
     if (
       typeof Worker !== 'undefined' &&
-      (parts.length > 20 || wires.length > 35)
+      (parts.length > 10 || wires.length > 16)
     ) {
+      const seq = ++latestRecomputeSeq;
       void solveCircuitInWorker(parts, wires, {
         simTimeSec,
         isRunning,
         partInternalStates: internal,
-      }).then((snapshot) => {
+        realWorldMode,
+      }).then(({ snapshot, diagnostics }) => {
+        if (seq !== latestRecomputeSeq) return;
         if (isRunning && activeRunner) {
           syncExternalVoltagesToAvr(snapshot);
         }
-        const diagnostics = runSmartChecker(parts, wires, snapshot);
         set({ snapshot, diagnostics });
       });
       return;
@@ -233,7 +343,8 @@ export const useSimulationStore = create<SimulationStoreState>((set) => ({
       wires,
       simTimeSec,
       isRunning,
-      internal
+      internal,
+      realWorldMode
     );
     if (isRunning && activeRunner) {
       syncExternalVoltagesToAvr(snapshot);
@@ -322,6 +433,13 @@ if (typeof window !== 'undefined') {
       if (state.isRunning && !activeRunner && findActiveMcuBoard(state.parts)) {
         startRunnerIfNeeded(true);
       }
+      useSimulationStore.getState().recompute();
+    }
+  });
+
+  useUiStore.subscribe((state, prev) => {
+    if (state.realWorldMode !== prev.realWorldMode) {
+      syncRealWorldTicker();
       useSimulationStore.getState().recompute();
     }
   });

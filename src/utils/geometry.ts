@@ -80,22 +80,26 @@ function sideVector(side: PinSide): { vx: number; vy: number } {
 export function buildWirePath(
   from: WorldPinPosition,
   to: { x: number; y: number; side?: PinSide },
-  options?: { isBreadboardJumper?: boolean }
+  options?: { isBreadboardJumper?: boolean; routeOffset?: number }
 ): string {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const dist = Math.hypot(dx, dy);
+  const off = options?.routeOffset ?? 0;
+  const safeDist = Math.max(1, dist);
+  const perpX = (-dy / safeDist) * off;
+  const perpY = (dx / safeDist) * off;
 
   if (options?.isBreadboardJumper) {
     // Jumper wires touching breadboard holes form crisp physical arcs above the board surface
     if (Math.abs(dx) >= 14) {
       const archDir = from.side === 'bottom' && to.side === 'bottom' ? 1 : -1;
-      const arc = Math.min(72, Math.max(22, dist * 0.32));
-      return `M ${from.x} ${from.y} C ${from.x} ${from.y + archDir * arc}, ${to.x} ${
-        to.y + archDir * arc
-      }, ${to.x} ${to.y}`;
+      const arc = Math.min(72, Math.max(22, dist * 0.32)) + off * 0.45 * archDir;
+      return `M ${from.x} ${from.y} C ${from.x + perpX * 0.25} ${
+        from.y + archDir * arc + perpY * 0.25
+      }, ${to.x + perpX * 0.25} ${to.y + archDir * arc + perpY * 0.25}, ${to.x} ${to.y}`;
     }
-    const bow = Math.min(34, Math.max(16, dist * 0.48));
+    const bow = Math.min(34, Math.max(16, dist * 0.48)) + off * 0.5;
     return `M ${from.x} ${from.y} C ${from.x - bow} ${from.y}, ${to.x - bow} ${to.y}, ${to.x} ${
       to.y
     }`;
@@ -104,14 +108,14 @@ export function buildWirePath(
   const handle = Math.min(130, Math.max(32, dist * 0.42));
 
   const v1 = sideVector(from.side);
-  const c1x = from.x + v1.vx * handle;
-  const c1y = from.y + v1.vy * handle;
+  const c1x = from.x + v1.vx * handle + perpX;
+  const c1y = from.y + v1.vy * handle + perpY;
 
   const v2 = to.side
     ? sideVector(to.side)
     : { vx: Math.sign(from.x - to.x) || 0, vy: Math.sign(from.y - to.y) || 0 };
-  const c2x = to.x + v2.vx * handle;
-  const c2y = to.y + v2.vy * handle;
+  const c2x = to.x + v2.vx * handle + perpX;
+  const c2y = to.y + v2.vy * handle + perpY;
 
   return `M ${from.x} ${from.y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${to.x} ${to.y}`;
 }

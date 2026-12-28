@@ -65,6 +65,10 @@ export function handleWorkspaceKeyDown(e: KeyboardEventLike): boolean {
 
   if (e.key === 'Escape') {
     if (e.defaultPrevented) return false;
+    if (ui.probeMode !== 'none') {
+      ui.setProbeMode('none');
+      return true;
+    }
     if (ui.isWireMenuOpen) {
       ui.setWireMenuOpen(false);
       return true;
@@ -75,6 +79,10 @@ export function handleWorkspaceKeyDown(e: KeyboardEventLike): boolean {
     }
     if (ui.isInspectorOpen) {
       ui.setInspectorOpen(false);
+      return true;
+    }
+    if (ui.isMultimeterOpen) {
+      ui.setMultimeterOpen(false);
       return true;
     }
     if (ui.isScopeOpen) {
@@ -134,6 +142,10 @@ export function handleWorkspaceKeyDown(e: KeyboardEventLike): boolean {
     }
     if (lower === 'o') {
       ui.toggleScope();
+      return true;
+    }
+    if (lower === 'u') {
+      ui.toggleMultimeter();
       return true;
     }
     if (lower === 'c') {

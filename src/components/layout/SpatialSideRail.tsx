@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Code2,
   Cpu,
+  Gauge,
   LayoutGrid,
   MousePointer2,
   PhoneCall,
@@ -32,6 +33,8 @@ export const SpatialSideRail: React.FC = () => {
   const toggleShelf = useUiStore((s) => s.toggleShelf);
   const isScopeOpen = useUiStore((s) => s.isScopeOpen);
   const toggleScope = useUiStore((s) => s.toggleScope);
+  const isMultimeterOpen = useUiStore((s) => s.isMultimeterOpen);
+  const toggleMultimeter = useUiStore((s) => s.toggleMultimeter);
   const setReportOpen = useUiStore((s) => s.setReportOpen);
   const setGalleryOpen = useUiStore((s) => s.setGalleryOpen);
 
@@ -83,6 +86,15 @@ export const SpatialSideRail: React.FC = () => {
           onClick={toggleScope}
         >
           <Activity className="h-4 w-4" />
+        </GlassCircleButton>
+
+        <GlassCircleButton
+          label="Virtual Multimeter (U)"
+          active={isMultimeterOpen}
+          data-testid="rail-multimeter-btn"
+          onClick={toggleMultimeter}
+        >
+          <Gauge className="h-4 w-4" />
         </GlassCircleButton>
 
         <GlassCircleButton

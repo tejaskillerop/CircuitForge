@@ -1,5 +1,7 @@
 import { Diagnostic } from '@/parts/types';
+import { getPartDefinition } from '@/parts/registry';
 import { useCircuitStore } from '@/state/useCircuitStore';
+import { computeTidyLayout } from '@/utils/tidyLayout';
 import { MentorCircuitSnapshot } from './mentorHook';
 
 export interface MentorQuickFix {
@@ -254,6 +256,29 @@ export function buildQuickFixForDiagnostic(
           }),
       };
     }
+  }
+
+  // 7. Messy or overlapping wiring layout -> apply Tidy layout cleanly in 1 undo step
+  if (diag.id === 'global_messy_wiring') {
+    return {
+      id: 'fix_global_messy_wiring',
+      label: 'Apply Fix: Fix wiring',
+      description: 'Spaces overlapping parts cleanly and routes wires around components without changing any connections.',
+      apply: () => {
+        const store = useCircuitStore.getState();
+        const plan = computeTidyLayout({
+          parts: store.parts,
+          wires: store.wires,
+          selectedPartIds: [],
+          selectedWireIds: [],
+          getDef: getPartDefinition,
+          gridSnap: store.gridSnap,
+        });
+        if (plan.movedPartsCount === 0 && plan.routedWiresCount === 0) return false;
+        store.applyTidySnapshot(plan.nextParts, plan.nextWires);
+        return true;
+      },
+    };
   }
 
   return null;

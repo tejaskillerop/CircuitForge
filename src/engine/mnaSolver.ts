@@ -3,6 +3,7 @@ import { getAllBreadboardBusGroups, isBreadboardPartId, normalizeLegacyBreadboar
 import { MnaElement, PartInstance, PartRuntimeState, WireInstance } from '@/parts/types';
 import { buildCircuitNetlist, makePinKey } from './netlist';
 import { EMPTY_RUNTIME_STATE, SimulationSnapshot, WireRuntimeMetrics } from './types';
+import { applyRealWorldSensorProps } from '@/utils/sensorRealWorld';
 
 interface InstanceElements {
   instance: PartInstance;
@@ -85,14 +86,17 @@ export function solveCircuitDC(
   wires: WireInstance[],
   simTimeSec = 0,
   isRunning = true,
-  partInternalStates?: Record<string, Record<string, unknown>>
+  partInternalStates?: Record<string, Record<string, unknown>>,
+  realWorldMode = false
 ): SimulationSnapshot {
   const initialSnapshot = solveCircuitDCSinglePass(
     parts,
     wires,
     simTimeSec,
     isRunning,
-    partInternalStates
+    partInternalStates,
+    undefined,
+    realWorldMode
   );
 
   // If circuit includes active ICs (e.g. L293D, 555), run a second relaxation pass
@@ -111,7 +115,8 @@ export function solveCircuitDC(
     simTimeSec,
     isRunning,
     partInternalStates,
-    initialSnapshot.partStates
+    initialSnapshot.partStates,
+    realWorldMode
   );
 }
 
@@ -121,7 +126,8 @@ function solveCircuitDCSinglePass(
   simTimeSec = 0,
   isRunning = true,
   partInternalStates?: Record<string, Record<string, unknown>>,
-  seedStates?: Record<string, PartRuntimeState>
+  seedStates?: Record<string, PartRuntimeState>,
+  realWorldMode = false
 ): SimulationSnapshot {
   const netInfo = buildCircuitNetlist(parts, wires);
   const partStates: Record<string, PartRuntimeState> = {};
@@ -156,20 +162,31 @@ function solveCircuitDCSinglePass(
     const def = getPartDefinition(part.partId);
     if (!def?.getElectricalElements) continue;
 
+    const effectivePart = realWorldMode
+      ? applyRealWorldSensorProps(part, def, simTimeSec, true)
+      : part;
+
+    if (realWorldMode && effectivePart !== part && partStates[part.instanceId]) {
+      partStates[part.instanceId].internalState = {
+        ...(partStates[part.instanceId].internalState ?? {}),
+        effectiveSensorProps: effectivePart.props,
+      };
+    }
+
     const pinNetMap: Record<string, string> = {};
     for (const pin of def.pins) {
       pinNetMap[pin.id] = netInfo.pinKeyToNet[makePinKey(part.instanceId, pin.id)] ?? '0';
     }
 
     const elements = def.getElectricalElements({
-      instance: part,
+      instance: effectivePart,
       pinNetMap,
       internalNode: (suffix: string) => `int_${part.instanceId}_${suffix}`,
       runtime: partStates[part.instanceId] ?? EMPTY_RUNTIME_STATE,
       isRunning,
     });
 
-    instanceElements.push({ instance: part, pinNetMap, elements });
+    instanceElements.push({ instance: effectivePart, pinNetMap, elements });
     allElements.push(...elements);
   }
 

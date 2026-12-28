@@ -23,7 +23,9 @@ import { CATEGORY_META, WireEndpoint } from '@/parts/types';
 import { useCircuitStore, WIRE_COLORS } from '@/state/useCircuitStore';
 import { useSimulationStore } from '@/state/useSimulationStore';
 import { useUiStore } from '@/state/useUiStore';
+import { computeTidyLayout } from '@/utils/tidyLayout';
 import { formatCurrent, formatPower, formatVoltage } from '@/engine/mnaSolver';
+import { SENSOR_PROPERTY_KEYS } from '@/utils/sensorRealWorld';
 import { GlassCircleButton, GlassPillButton } from '@/components/glass/GlassPrimitives';
 import { DotMatrixTelemetry } from '@/components/telemetry/DotMatrixWidgets';
 import { CapacitorCodePicker, ResistorValuePicker } from './PassiveValuePicker';
@@ -49,6 +51,8 @@ export const RightInspector: React.FC = () => {
   const setInspectorOpen = useUiStore((s) => s.setInspectorOpen);
   const tab = useUiStore((s) => s.inspectorTab);
   const setTab = useUiStore((s) => s.setInspectorTab);
+  const realWorldMode = useUiStore((s) => s.realWorldMode);
+  const setRealWorldMode = useUiStore((s) => s.setRealWorldMode);
 
   const parts = useCircuitStore((s) => s.parts);
   const wires = useCircuitStore((s) => s.wires);
@@ -69,7 +73,10 @@ export const RightInspector: React.FC = () => {
   const rotateSelected = useCircuitStore((s) => s.rotateSelected);
   const deleteSelected = useCircuitStore((s) => s.deleteSelected);
   const setWireInstanceColor = useCircuitStore((s) => s.setWireInstanceColor);
+  const setWiresColor = useCircuitStore((s) => s.setWiresColor);
   const setWireLabel = useCircuitStore((s) => s.setWireLabel);
+  const applyTidySnapshot = useCircuitStore((s) => s.applyTidySnapshot);
+  const gridSnap = useCircuitStore((s) => s.gridSnap);
   const selectPart = useCircuitStore((s) => s.selectPart);
 
   const selectedPart =
@@ -266,6 +273,27 @@ export const RightInspector: React.FC = () => {
                         <span className="font-semibold">How to fix: </span>
                         {diag.fixHint}
                       </div>
+                      {diag.id === 'global_messy_wiring' && (
+                        <button
+                          type="button"
+                          data-testid="checker-fix-wiring-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const plan = computeTidyLayout({
+                              parts,
+                              wires,
+                              selectedPartIds: [],
+                              selectedWireIds: [],
+                              getDef: getPartDefinition,
+                              gridSnap,
+                            });
+                            applyTidySnapshot(plan.nextParts, plan.nextWires);
+                          }}
+                          className="glass-accent-btn mt-2 rounded-full px-3 py-1 text-[11px] font-semibold"
+                        >
+                          Fix wiring
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -311,12 +339,25 @@ export const RightInspector: React.FC = () => {
               {/* Live Part Telemetry when running */}
               {isRunning && selectedRuntime && (
                 <div className="rounded-2xl border border-orange-400/35 bg-orange-500/10 p-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-orange-800 dark:text-orange-200">
-                    Live Telemetry
-                  </p>
-                  <p className="mt-1 font-mono text-xs font-semibold text-[var(--text-primary)]">
-                    {selectedPartDef.getLiveReading?.(selectedRuntime, selectedPart.props)?.label ??
-                      `Power ${formatPower(selectedRuntime.powerWatts)}`}
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-orange-800 dark:text-orange-200">
+                      Live Telemetry
+                    </p>
+                    {realWorldMode && (
+                      <span className="rounded-full bg-amber-500/20 px-2 py-0.5 font-mono text-[9.5px] font-semibold text-amber-800 dark:text-amber-300">
+                        Real World Noise + Drift
+                      </span>
+                    )}
+                  </div>
+                  <p
+                    data-testid="inspector-live-reading"
+                    className="mt-1 font-mono text-xs font-semibold text-[var(--text-primary)]"
+                  >
+                    {selectedPartDef.getLiveReading?.(
+                      selectedRuntime,
+                      (selectedRuntime.internalState?.effectiveSensorProps as Record<string, unknown> | undefined) ??
+                        selectedPart.props
+                    )?.label ?? `Power ${formatPower(selectedRuntime.powerWatts)}`}
                   </p>
                   <p className="mt-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
                     Dissipation: {formatPower(selectedRuntime.powerWatts)}
@@ -327,8 +368,34 @@ export const RightInspector: React.FC = () => {
               {/* Generic Property Schema Editor */}
               {selectedPartDef.propertySchema.length > 0 && (
                 <div className="space-y-3 rounded-2xl border border-white/25 bg-white/10 p-3">
+                  {selectedPartDef.propertySchema.some((f) => SENSOR_PROPERTY_KEYS.has(f.key)) && (
+                    <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-2">
+                      <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                        Real world mode (noise &amp; drift)
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="inspector-real-world-toggle"
+                        onClick={() => setRealWorldMode(!realWorldMode)}
+                        className={`glass-focus rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold transition ${
+                          realWorldMode
+                            ? 'glass-accent-btn'
+                            : 'border border-white/25 bg-white/10 text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {realWorldMode ? 'ON' : 'OFF'}
+                      </button>
+                    </div>
+                  )}
                   {selectedPartDef.propertySchema.map((field) => {
                     const val = selectedPart.props[field.key] ?? selectedPartDef.defaultProps[field.key];
+                    const showLiveSlider =
+                      field.type === 'number' &&
+                      typeof field.min === 'number' &&
+                      typeof field.max === 'number' &&
+                      field.key !== 'resistance' &&
+                      field.key !== 'capacitanceNf' &&
+                      field.key !== 'capacitanceUf';
                     return (
                       <label key={field.key} className="block space-y-1">
                         <div className="flex items-center justify-between text-xs">
@@ -357,13 +424,15 @@ export const RightInspector: React.FC = () => {
                               }
                               className="glass-focus w-full rounded-xl border border-white/35 bg-white/20 px-3 py-1.5 font-mono text-xs text-[var(--text-primary)]"
                             />
-                            {field.key === 'position' && (
+                            {showLiveSlider && (
                               <input
                                 type="range"
-                                min={field.min ?? 0}
-                                max={field.max ?? 100}
+                                data-testid={`prop-slider-${field.key}`}
+                                aria-label={field.label}
+                                min={field.min}
+                                max={field.max}
                                 step={field.step ?? 1}
-                                value={Number(val ?? 50)}
+                                value={Number(val ?? 0)}
                                 onChange={(e) =>
                                   updatePartProps(
                                     selectedPart.instanceId,
@@ -683,6 +752,25 @@ export const RightInspector: React.FC = () => {
               <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
                 Drag any selected part to move the group together. Press <kbd className="font-mono">Del</kbd> to remove, <kbd className="font-mono">Esc</kbd> to deselect, or <kbd className="font-mono">Ctrl+Z</kbd> to undo.
               </p>
+              {selectedWireIds.length > 0 && (
+                <div className="space-y-1.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Recolor Selected Wires
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {WIRE_COLORS.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        aria-label={`Recolor selected wires ${c.label}`}
+                        onClick={() => setWiresColor(selectedWireIds, c.hex)}
+                        className="h-6 w-6 rounded-full border border-white/60 transition hover:scale-110"
+                        style={{ backgroundColor: c.hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="flex gap-2">
                 <GlassPillButton
                   onClick={rotateSelected}

@@ -1,38 +1,54 @@
 # CircuitForge Progress
 
-**Last Updated:** 2026-12-27
-**Current Stage:** Sparky Character Redesign & Level-2 Component Expansion Complete (371 Total Registered Parts, 228 Research Notes, 3D Sparky Mascot + 18-Face Visor Library)
+**Last Updated:** 2026-12-28
+**Current Stage:** Level Two Upgrade Part One — All 6 Waves Complete & Verified (Ready for Review, Not Pushed)
 
 ---
 
-## Finished Today (2026-12-27)
+## Finished Today (2026-12-28)
 
-### 1. Sparky Character Redesign (Reference Picture 1 & Picture 2)
-- **Procedural 3D Robot (`src/components/sparky/Sparky3DCanvas.tsx`):** Replaced the old capsule robot with the matte charcoal-gray squircle helmet (`#2d3138`), thin lighter gray inner bezel rim (`#6b727d`), glossy piano-black visor screen (`CanvasTexture` with normalized UVs and subtle `#fde047` point-light bounce), side headphone ear-cups, two tiny angled top antenna nubs, chunky dark torso, and stubby arms & legs.
-- **2D Lite Fallback (`src/components/sparky/Sparky2DLite.tsx`):** Rebuilt the flat 2D vector SVG fallback in the exact same Picture 1 silhouette & proportions (`Auto` FPS-drop watchdog and manual `2D Lite` mode).
-- **Glowing Yellow Screen Expression Library (`src/components/sparky/sparkyFaces.tsx`):** Added 18 minimalist glowing yellow line-art faces across both 3D `CanvasTexture` and 2D SVG (`happy`, `big_smile`, `wink`, `sleepy`, `bored`, `doubtful`, `sad`, `angry`, `surprised`, `in_love`, `tongue_out`, `worried`, `dizzy`, `celebrate` crown, `low_battery`, `thinking`, `talking`, `fanning`).
-- **Poses, Blink Transitions & Reactions (`src/components/sparky/SparkyCharacterLayer.tsx`, `src/state/useSparkyLiveStore.ts`):**
-  - Added smooth `~150ms` blink transitions when changing faces, autonomous idle blinking, cursor proximity gaze/head tracking (`< 320px`), reduced-motion static rendering, `document.hidden` frame pausing, and gentle corner edge patrol walks.
-  - Wired app triggers: happy jump on first clean working circuit, `worried` pointing on Checker errors (with ask-first single-undo fix), `fanning` near hot/burned parts, `celebrating` crown on Sparky Builder completion and badge unlocks, `doubtful` while chat/builder are thinking, `low_battery` on Sparky Cloud daily quota exhaustion, and `sleeping` after `45s` idle.
-- **Controls & Showcase (`src/components/sparky/SparkyControlMenu.tsx`, `src/components/sparky/SparkyShowcaseSheet.tsx`):** Added explicit single-line `Shown`/`Hidden` and `Sound On`/`Sound Off` toggles, bounded menu scroll height (`max-h-[calc(100vh-6rem)]`), and lazy showcase routes (`?sparkyShowcase=1|extra|faces|lite`) for visual inspection.
+### Wave 1 — Performance Profiling & Smooth 60fps Engine
+- **Viewport Culling & Cached Rendering (`src/utils/viewportCulling.ts`, `src/components/canvas/MemoizedCanvasItems.tsx`):** Culled off-screen parts & wires (`100 parts + 200 wires`), memoized static 400/830-hole breadboard SVG bodies (`MemoizedBreadboardBody`) with `O(active)` pin overlays, and suppressed expensive glow/SMIL animations in Lite mode or dense circuits.
+- **Web Worker Simulation & Adaptive Throttling (`src/workers/simWorker.ts`, `src/workers/simWorkerClient.ts`, `src/state/useSimulationStore.ts`):** Offloaded both MNA DC solving and Smart Checker diagnostics to a background Web Worker, throttled `avr8js` ticks to ~30 Hz with CPU-budget yielding, and skipped unnecessary pan/zoom recomputes in `mentorHook.ts`.
+- **Sooner Auto-Lite, Explicit Performance Setting & Mobile Guidance (`src/state/useUiStore.ts`, `src/app/App.tsx`, `src/components/safety/SettingsPrivacyModal.tsx`):** Lowered Auto->Lite trigger (`<44 fps` x2 windows or `<28 fps` x1), added `Performance` tier (`Auto`, `High`, `Lite`), and added dismissible phone/small-screen laptop recommendation banner auto-starting in Lite mode (`<768px`).
 
-### 2. Earlier Completed Baseline Included in This Commit
-- **Level-2 Component Expansion (`+178` researched parts -> `371` total parts, `228` `.md` notes in `docs/parts-research/`)**: Full researched boards/MCUs, sensors with sliders, displays, drivers, power/BMS, actuators, wireless/comm modules, passives/discretes, and lab tools with `Full`/`Simplified`/`Visual` quality tags, Favorites, Recents, and Inspector datasheet notes.
-- **Sparky Voice, Sparky Builder & Sparky Live Call:** Web Speech API TTS/STT controls, quiet modes, agentic plan-approve-build-verify flow, mini-games, and Three.js/2D Lite HUD.
+### Wave 2 — Wiring Polish & Routing
+- **Easier Wire Selection, Grabbing & Drag-to-Wire (`CircuitCanvas.tsx`, `MemoizedCanvasItems.tsx`, `useCircuitStore.ts`):** Added drag-from-pin wire initiation, widened wire hit target (`22px`), added draggable orange bend handles (`routeOffset`), and Shift+Drag box selection with floating multi-wire bulk recolor & delete bar.
+- **Smooth Routing, Bridge Hops & Layout Checker (`src/utils/wireRouter.ts`, `src/checker/globalRules.ts`, `src/mentor/fixActions.ts`):** Added curved obstacle deflection around parts, upgraded bridge hops (`hopR = 6.5`) across both orthogonal & 45° routing, and added visible `global_messy_wiring` diagnostic with one-click `Fix wiring` (`computeTidyLayout`) that preserves all connections.
+
+### Wave 3 — Security Audit & Hardening (`SECURITY-AUDIT.md`)
+- **Import / Share Sanitization (`src/utils/security.ts`, `src/state/storage.ts`, `src/state/shareUrl.ts`):** Added `stripPrototypeKeys()`, byte/part/wire/code size caps (`512 KB` import / `600` parts / `1500` wires), strict hex color validation for SVG wire strokes, coordinate clamping, and angle-bracket/control-char stripping on names and labels.
+- **Prompt Injection Framing & Worker Gates (`src/mentor/aiProvider.ts`, `sparky-proxy/src/index.ts`):** Framed circuit telemetry inside `<untrusted_circuit_data>` tags with override-token filtering.
+- **Production CSP (`vite.config.ts`):** Injected strict `<meta http-equiv="Content-Security-Policy">` (`script-src 'self'`, `worker-src 'self' blob:`, `object-src 'none'`, `base-uri 'self'`) into production `dist/index.html`.
+- **Full Audit Report:** Documented secrets scan, XSS checks, `avr8js` compilation sandbox, Worker controls, `localStorage` key inventory, and `npm audit` findings in `SECURITY-AUDIT.md`.
+
+### Wave 4 — Fast Welcome / Landing Page
+- **Landing Experience (`src/components/landing/LandingPage.tsx`, `src/app/App.tsx`, `src/components/layout/TopNavPill.tsx`, `src/state/useUiStore.ts`):** Built a light (`11.56 kB` split chunk) welcome page with animated SVG Ohm's Law demo, Sparky mascot (`Sparky2DLite`), feature summary, big `Start Building` CTA, 5 one-click starter builds, GitHub repository link, privacy notice, returning-user skip (`circuitforge_landing_skip_v1`), and a top-bar `Home` button to reopen it anytime.
+
+### Wave 5 — Live Sensor Environment Sliders & Real World Mode
+- **Live Sliders (`src/components/inspector/RightInspector.tsx`):** Added real-time `<input type="range">` sliders across bounded sensor & component properties (`recordHistory = false` while dragging live) covering temperature, humidity, light, distance, pressure, gas, sound, soil moisture, motion, and current.
+- **Real World Mode (`src/utils/sensorRealWorld.ts`, `src/engine/mnaSolver.ts`, `src/components/safety/SettingsPrivacyModal.tsx`):** Added optional **Real world mode** injecting bounded datasheet noise and thermal/baseline drift into live simulation runs cleanly without altering ideal mode calculations.
+
+### Wave 6 — Virtual Multimeter & 2-Channel Oscilloscope
+- **Node Probing & Equivalent Resistance (`src/utils/probeMeasurements.ts`, `src/components/canvas/CircuitCanvas.tsx`):** Added canvas pin/hole probe picking (`Pick` buttons + dropdown selectors + canvas `V+`/`COM`/`CH1`/`CH2` badges) plus nodal conductance Thevenin/ohmmeter solver (`V`, `mA/A`, `Ω`).
+- **Virtual Multimeter & Upgraded Scope (`src/components/telemetry/MultimeterPanel.tsx`, `src/components/telemetry/OscilloscopePanel.tsx`, `src/components/layout/SpatialSideRail.tsx`):** Added dot-matrix Virtual Multimeter (`V`, `Current`, `Ω`, Hold) and upgraded Oscilloscope to dual independent node channels (`CH1` Orange, `CH2` Teal) with adjustable timebase (`5–100 ms/div`) and voltage scale (`0.5–5 V/div`).
 
 ---
 
 ## Half Done
-- None.
+- None (ready for user review; intentionally **not** pushed to GitHub).
 
 ---
 
-## Known Bugs / Technical Notes
-1. **Zustand v5 + SSR Vitest Behavior:** In Node `react-dom/server` tests (`renderToStaticMarkup`), Zustand's `useSyncExternalStore` reads `getInitialState()`, so live store mutations for React overlays are verified via direct store + prop-driven component tests in `tests/sparkyLive.test.ts` alongside live headless Chromium checks (`0` console errors, `0` uncaught page errors).
-2. **Simplified Component Models:** High-complexity digital buses/MCUs are tagged `Simplified` (mechanical helpers tagged `Visual`); `triac-dimmer`, `zmpt101b-ac`, and `pzem004t-meter` strictly enforce low-voltage (`<=24V`) educational lab safety diagnostics.
+## Verification Snapshot (Latest Run: `task-4877`)
+- `npm run typecheck` (`tsc --noEmit`): **0 errors**
+- `npx vitest run`: **23 test files passed (23), 136 tests passed (136), 0 failed**
+  - New Wave test suites added: `tests/performanceOptimization.test.ts` (3), `tests/securityAudit.test.ts` (3), `tests/landingPage.test.ts` (3), `tests/sensorsLive.test.ts` (2), `tests/instruments.test.ts` (3), plus Wave 2 addition in `tests/wiringAndTidy.test.ts`.
+- `npm run build` (`tsc -b && vite build`): **Built cleanly** with production CSP emitted in `dist/index.html`.
+- Benchmark (4x CPU throttle in headless Chromium): `biggest_example` **5.1 -> 60.1 FPS**; `100p_200w` Auto-Lite `<0.4 -> 34.5 FPS`.
 
 ---
 
 ## Exact Next Step
-1. Review the committed changes and test Sparky poses (`?sparkyShowcase=1` and normal canvas) locally if desired.
-2. Push to GitHub by hand (`git push origin main`) and confirm the GitHub Actions Pages deployment passes cleanly.
+1. User reviews Waves 1–6 report and visual screenshots.
+2. Push to GitHub when approved (`git push origin main`).

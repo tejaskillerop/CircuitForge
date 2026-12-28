@@ -60,8 +60,6 @@ export const PartsShelf: React.FC = () => {
   const recentPartIds = useUiStore((s) => s.recentPartIds);
 
   const addPart = useCircuitStore((s) => s.addPart);
-  const parts = useCircuitStore((s) => s.parts);
-  const viewport = useCircuitStore((s) => s.viewport);
 
   useEffect(() => {
     try {
@@ -106,6 +104,7 @@ export const PartsShelf: React.FC = () => {
   };
 
   const handleQuickAdd = (partId: string) => {
+    const { viewport, parts } = useCircuitStore.getState();
     const baseX = (220 - viewport.x) / viewport.zoom;
     const baseY = (200 - viewport.y) / viewport.zoom;
     const col = parts.length % 3;

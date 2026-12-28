@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Download,
   FolderOpen,
+  Home,
   LayoutGrid,
   Palette,
   Redo2,
@@ -74,6 +75,7 @@ export const TopNavPill: React.FC<TopNavPillProps> = ({ onOpenReport, onOpenGall
   const setProjectName = useCircuitStore((s) => s.setProjectName);
   const setBackdrop = useCircuitStore((s) => s.setBackdrop);
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
+  const openLandingPage = useUiStore((s) => s.openLandingPage);
   const toggleRunning = useCircuitStore((s) => s.toggleRunning);
   const undo = useCircuitStore((s) => s.undo);
   const redo = useCircuitStore((s) => s.redo);
@@ -127,8 +129,17 @@ export const TopNavPill: React.FC<TopNavPillProps> = ({ onOpenReport, onOpenGall
   return (
     <header className="relative z-30 flex flex-wrap items-center justify-between gap-3">
       <div className="glass-pill flex w-full flex-wrap items-center justify-between gap-2 px-4 py-2">
-        {/* Brand + Project Name */}
+        {/* Brand + Home + Project Name */}
         <div className="flex items-center gap-2.5">
+          <GlassCircleButton
+            label="Return to Welcome Page"
+            data-testid="home-landing-btn"
+            onClick={openLandingPage}
+            className="h-8 w-8"
+          >
+            <Home className="h-3.5 w-3.5" />
+          </GlassCircleButton>
+
           <button
             type="button"
             onClick={onOpenGallery}

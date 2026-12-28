@@ -1,4 +1,5 @@
 import { SerializedCircuitProject, parseProjectJson } from './storage';
+import { MAX_IMPORT_BYTES, MAX_SHARE_ENCODED_CHARS } from '@/utils/security';
 
 const HASH_PREFIX = '#project=';
 
@@ -15,8 +16,14 @@ export function encodeProjectSharePayload(project: SerializedCircuitProject): st
 }
 
 export function decodeProjectSharePayload(encoded: string): SerializedCircuitProject {
+  if (typeof encoded !== 'string' || encoded.length > MAX_SHARE_ENCODED_CHARS) {
+    throw new Error('Shared circuit link exceeds safe payload size.');
+  }
   const padded = encoded.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((encoded.length + 3) % 4);
   const binary = atob(padded);
+  if (binary.length > MAX_IMPORT_BYTES) {
+    throw new Error('Decoded shared project exceeds 512 KB safety limit.');
+  }
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);

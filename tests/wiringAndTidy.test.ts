@@ -8,7 +8,15 @@ import { parseProjectJson } from '@/state/storage';
 import { useCircuitStore, WIRE_COLORS } from '@/state/useCircuitStore';
 import { getPinWorldPosition } from '@/utils/geometry';
 import { computeTidyLayout } from '@/utils/tidyLayout';
-import { getPartWorldBox, getSemanticWireColor, routeAllWires } from '@/utils/wireRouter';
+import {
+  analyzeWiringLayout,
+  getPartWorldBox,
+  getSemanticWireColor,
+  routeAllWires,
+} from '@/utils/wireRouter';
+import { runSmartChecker } from '@/checker/runner';
+import { buildQuickFixForDiagnostic } from '@/mentor/fixActions';
+import { getCircuitMentorSnapshot } from '@/mentor/mentorHook';
 import { DEFAULT_WIRE_SETTINGS, PartInstance, WireInstance, WireStyle } from '@/parts/types';
 
 function makePart(
@@ -134,7 +142,7 @@ describe('Wire Styles, Smart Routing, Semantic Colors & Persistence', () => {
     const totalBridges =
       (crossRoutes.get('wH')?.bridgeCount ?? 0) + (crossRoutes.get('wV')?.bridgeCount ?? 0);
     expect(totalBridges).toBeGreaterThanOrEqual(1);
-    expect(crossRoutes.get('wV')?.path).toContain('A 5 5');
+    expect(crossRoutes.get('wV')?.path).toContain('A 6.5 6.5');
   });
 
   it('colors wires semantically by meaning (Power red, Ground dark/black) and saves wireSettings + labels in project JSON', () => {
@@ -337,5 +345,68 @@ describe('Tidy Layout Preserves Every Electrical Connection & Supports Single-St
     expect(planPartial.scopeLabel).toBe('Selection');
     const bbAfter = planPartial.nextParts.find((p) => p.instanceId === 'bb1')!;
     expect([bbAfter.x, bbAfter.y]).toEqual([60, 60]);
+  });
+
+  it('supports bulk wire recoloring, wire routeOffset moves, curved obstacle deflection, and Checker Fix wiring', () => {
+    const store = useCircuitStore.getState();
+    const b = store.addPart('battery', 100, 100)!;
+    const r = store.addPart('resistor', 110, 105)!;
+    const l = store.addPart('led', 120, 110)!;
+    const g = store.addPart('ground', 125, 115)!;
+    store.updatePartProps(r, { resistance: 330 }, false);
+
+    const w1 = store.addWire({ partInstanceId: b, pinId: 'pos' }, { partInstanceId: r, pinId: 'a' })!;
+    const w2 = store.addWire({ partInstanceId: r, pinId: 'b' }, { partInstanceId: l, pinId: 'anode' })!;
+    store.addWire({ partInstanceId: l, pinId: 'cathode' }, { partInstanceId: b, pinId: 'neg' });
+    store.addWire({ partInstanceId: b, pinId: 'neg' }, { partInstanceId: g, pinId: 'gnd' });
+
+    // 1. Marquee selection + Bulk recolor + Undo
+    store.setMarqueeSelection([], [w1, w2], false);
+    expect(useCircuitStore.getState().selectedWireIds).toEqual([w1, w2]);
+
+    useCircuitStore.getState().setWiresColor([w1, w2], '#8b5cf6');
+    const afterColorWires = useCircuitStore.getState().wires;
+    expect(afterColorWires.find((w) => w.id === w1)?.color).toBe('#8b5cf6');
+    expect(afterColorWires.find((w) => w.id === w2)?.color).toBe('#8b5cf6');
+
+    useCircuitStore.getState().undo();
+    expect(useCircuitStore.getState().wires.find((w) => w.id === w1)?.color).toBe('#ff6b3d');
+
+    // 2. Wire routeOffset move alters curved & right-angle SVG routes
+    useCircuitStore.getState().setWireRouteOffset(w1, 45, true);
+    const curState = useCircuitStore.getState();
+    expect(curState.wires.find((w) => w.id === w1)?.routeOffset).toBe(45);
+    const pinMap = buildPinMap(curState.parts);
+    const routesWithOff = routeAllWires({
+      wires: curState.wires,
+      parts: curState.parts,
+      pinPositions: pinMap,
+      style: 'curved',
+      getDef: getPartDefinition,
+    });
+    expect(routesWithOff.get(w1)?.path).toContain('C ');
+
+    // 3. Messy overlapping layout triggers Checker Fix wiring warning & 1-click Fix resolves it preserving current
+    const snapBefore = solveCircuitDC(curState.parts, curState.wires);
+    const ledMaBefore = Math.abs(snapBefore.partStates[l].pinCurrents.anode) * 1000;
+    const diags = runSmartChecker(curState.parts, curState.wires, snapBefore);
+    const messyDiag = diags.find((d) => d.id === 'global_messy_wiring');
+    expect(messyDiag).toBeDefined();
+
+    const fix = buildQuickFixForDiagnostic(messyDiag!, getCircuitMentorSnapshot());
+    expect(fix?.label).toBe('Apply Fix: Fix wiring');
+    expect(fix!.apply()).toBe(true);
+
+    const tidied = useCircuitStore.getState();
+    const afterAnalysis = analyzeWiringLayout({
+      parts: tidied.parts,
+      wires: tidied.wires,
+      getDef: getPartDefinition,
+    });
+    expect(afterAnalysis.overlapPairs).toBe(0);
+
+    const snapAfter = solveCircuitDC(tidied.parts, tidied.wires);
+    const ledMaAfter = Math.abs(snapAfter.partStates[l].pinCurrents.anode) * 1000;
+    expect(ledMaAfter).toBeCloseTo(ledMaBefore, 2);
   });
 });

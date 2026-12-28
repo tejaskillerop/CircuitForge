@@ -626,6 +626,9 @@ export const Sparky3DCanvas: React.FC<Sparky3DCanvasProps> = ({
       renderer.render(scene, camera);
     };
 
+    let lastRenderTs = performance.now();
+    const ACTIVE_MOODS = new Set(['talking', 'walking', 'playing', 'waving', 'jumping', 'celebrating', 'fanning']);
+
     const tick = (now: number) => {
       rafId = requestAnimationFrame(tick);
       if (document.hidden) {
@@ -637,16 +640,24 @@ export const Sparky3DCanvas: React.FC<Sparky3DCanvasProps> = ({
       lastTs = now;
       const dtSec = Math.min(rawDt / 1000, 0.08);
 
-      // Performance watchdog -> switch automatically to flat 2D Lite if slow
-      if (rawDt > 38 && rawDt < 400) {
+      // Faster performance watchdog -> switch to flat 2D Lite sooner when slow
+      if (rawDt > 30 && rawDt < 400) {
         slowFrames += 1;
-        if (slowFrames >= 8 && !lowFpsTriggered) {
+        if (slowFrames >= 4 && !lowFpsTriggered) {
           lowFpsTriggered = true;
           onLowFpsDetected();
         }
       } else {
         slowFrames = Math.max(0, slowFrames - 1);
       }
+
+      // Throttle resting Three.js redraws (~24fps) to preserve main-thread headroom
+      const isStaticRest = !ACTIVE_MOODS.has(moodRef.current) && faceSwapBlink <= 0;
+      if (isStaticRest && now - lastRenderTs < 40) {
+        elapsed += dtSec;
+        return;
+      }
+      lastRenderTs = now;
 
       elapsed += dtSec;
       renderSingleFrame(dtSec);

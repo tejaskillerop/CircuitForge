@@ -164,7 +164,19 @@ export function getCircuitMentorSnapshot(): Readonly<MentorCircuitSnapshot> {
 export function subscribeMentorSnapshot(
   listener: (snapshot: Readonly<MentorCircuitSnapshot>) => void
 ): () => void {
-  const unsubCircuit = useCircuitStore.subscribe(() => listener(getCircuitMentorSnapshot()));
+  const unsubCircuit = useCircuitStore.subscribe((state, prev) => {
+    if (
+      state.parts === prev.parts &&
+      state.wires === prev.wires &&
+      state.isRunning === prev.isRunning &&
+      state.baudRate === prev.baudRate &&
+      state.projectName === prev.projectName &&
+      state.arduinoCode === prev.arduinoCode
+    ) {
+      return;
+    }
+    listener(getCircuitMentorSnapshot());
+  });
   const unsubSim = useSimulationStore.subscribe(() => listener(getCircuitMentorSnapshot()));
   return () => {
     unsubCircuit();

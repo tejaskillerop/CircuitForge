@@ -36,6 +36,8 @@ function worldToScreen(worldX: number, worldY: number, viewport: { x: number; y:
  * Floating transparent mascot layer rendered above the app.
  * Uses strict circular hitbox passthrough so pins, wires, and buttons stay unblocked.
  */
+const STATIC_VIEWPORT = { x: 0, y: 0, zoom: 1 };
+
 export const SparkyCharacterLayer: React.FC = () => {
   const reducedMotion = Boolean(useReducedMotion());
   const visible = useSparkyLiveStore((s) => s.visible);
@@ -65,7 +67,9 @@ export const SparkyCharacterLayer: React.FC = () => {
   const wires = useCircuitStore((s) => s.wires);
   const isRunning = useCircuitStore((s) => s.isRunning);
   const activeTool = useCircuitStore((s) => s.activeTool);
-  const viewport = useCircuitStore((s) => s.viewport);
+  const viewport = useCircuitStore((s) =>
+    anchor?.partInstanceId ? s.viewport : STATIC_VIEWPORT
+  );
 
   const snapshot = useSimulationStore((s) => s.snapshot);
   const diagnostics = useSimulationStore((s) => s.diagnostics);

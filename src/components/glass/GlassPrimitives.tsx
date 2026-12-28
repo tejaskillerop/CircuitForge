@@ -5,18 +5,21 @@ interface GlassPanelProps {
   children: React.ReactNode;
   className?: string;
   ariaLabel?: string;
+  'data-testid'?: string;
 }
 
 export const GlassPanel: React.FC<GlassPanelProps> = ({
   children,
   className = '',
   ariaLabel,
+  'data-testid': testId,
 }) => {
   const reducedMotion = useReducedMotion();
 
   return (
     <motion.section
       aria-label={ariaLabel}
+      data-testid={testId}
       initial={reducedMotion ? false : { opacity: 0, y: 10, scale: 0.99 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ type: 'spring', stiffness: 320, damping: 28 }}

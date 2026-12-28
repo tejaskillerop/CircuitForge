@@ -2,6 +2,7 @@ import { SimulationSnapshot } from '@/engine/types';
 import { getPartDefinition } from '@/parts/registry';
 import { Diagnostic, PartInstance, WireEndpoint, WireInstance } from '@/parts/types';
 import { makePinKey } from '@/engine/netlist';
+import { analyzeWiringLayout } from '@/utils/wireRouter';
 
 /**
  * Topology-only Smart Checker rules (zero hardcoded part IDs).
@@ -182,6 +183,27 @@ export function runGlobalCheckerRules(
           wireIds: [],
         });
       }
+    }
+  }
+
+  // 6. Messy or overlapping wiring layout suggestion -> offers 1-click "Fix wiring" (Tidy)
+  if (wires.length >= 2 && wires.length <= 120) {
+    const layoutCheck = analyzeWiringLayout({
+      parts,
+      wires,
+      getDef: getPartDefinition,
+    });
+    if (layoutCheck.messy) {
+      diagnostics.push({
+        id: 'global_messy_wiring',
+        severity: 'warning',
+        title: 'Messy or Overlapping Wiring Layout',
+        message: `Your layout has ${layoutCheck.summary}, making it harder to follow signals.`,
+        fixHint: 'Click Fix wiring to space overlapping parts cleanly and route wires around components without changing any connections.',
+        partInstanceIds: layoutCheck.affectedPartIds,
+        pinRefs: [],
+        wireIds: layoutCheck.affectedWireIds,
+      });
     }
   }
 
