@@ -235,6 +235,22 @@ export interface BomSpec {
   approxCostUsd?: number;
 }
 
+export interface Part3DModelSpec {
+  /** Built-in procedural 3D builder key (optional; defaults to part.id mapping or generic box). */
+  kind?: string;
+  /** Optional physical height override in Three.js scene units. */
+  height?: number;
+  /** Optional primary body color hex override. */
+  bodyColor?: string;
+  /** Optional custom procedural builder invoked lazily inside the 3D viewer. */
+  build?: (ctx: {
+    part: PartInstance;
+    def: PartDefinition;
+    THREE: typeof import('three');
+    lite: boolean;
+  }) => import('three').Group;
+}
+
 export interface PartDefinition<TProps extends Record<string, unknown> = Record<string, unknown>> {
   id: string;
   name: string;
@@ -253,6 +269,8 @@ export interface PartDefinition<TProps extends Record<string, unknown> = Record<
   pins: PinDefinition[];
   bomSpec: (props: TProps) => BomSpec;
   renderSvg: (ctx: PartRenderContext<TProps>) => React.ReactNode;
+  /** Optional 3D preview model descriptor or builder hook (loaded lazily only in 3D view). */
+  model3d?: Part3DModelSpec;
   getLiveReading?: (runtime: PartRuntimeState, props: TProps) => PartLiveReading | null;
   onCanvasInteract?: (
     instance: PartInstance<TProps>,
