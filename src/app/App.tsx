@@ -71,6 +71,11 @@ const LandingPage = lazy(() =>
     default: m.LandingPage,
   }))
 );
+const Circuit3DViewer = lazy(() =>
+  import('@/components/viewer3d/Circuit3DViewer').then((m) => ({
+    default: m.Circuit3DViewer,
+  }))
+);
 
 export const App: React.FC = () => {
   const backdropId = useCircuitStore((s) => s.backdrop);
@@ -89,6 +94,7 @@ export const App: React.FC = () => {
   const tourOpen = useUiStore((s) => s.tourOpen);
   const settingsOpen = useUiStore((s) => s.settingsOpen);
   const landingOpen = useUiStore((s) => s.landingOpen);
+  const viewMode = useUiStore((s) => s.viewMode);
   const setReportOpen = useUiStore((s) => s.setReportOpen);
   const setGalleryOpen = useUiStore((s) => s.setGalleryOpen);
   const setAutoLiteActive = useUiStore((s) => s.setAutoLiteActive);
@@ -264,7 +270,19 @@ export const App: React.FC = () => {
       <main className="relative z-10 my-2.5 flex min-h-0 flex-1 gap-2.5 sm:gap-3">
         <SpatialSideRail />
         <div className="min-w-0 flex-1">
-          <CircuitCanvas />
+          {viewMode === '3d' ? (
+            <Suspense
+              fallback={
+                <div className="glass-panel flex h-full w-full items-center justify-center text-xs text-[var(--text-secondary)]">
+                  Loading 3D Workbench…
+                </div>
+              }
+            >
+              <Circuit3DViewer />
+            </Suspense>
+          ) : (
+            <CircuitCanvas />
+          )}
         </div>
         <PartsShelf />
         <RightInspector />
@@ -275,7 +293,7 @@ export const App: React.FC = () => {
 
       {/* Lazy-loaded heavy overlays (only downloaded & mounted when opened) */}
       <Suspense fallback={null}>
-        <SparkyCharacterLayer />
+        {viewMode === '2d' && <SparkyCharacterLayer />}
         <SparkyLiveHud />
         <SparkyGamesModal />
         <SparkyControlMenu />

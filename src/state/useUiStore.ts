@@ -144,6 +144,7 @@ interface UiStoreState {
   landingOpen: boolean;
   skipLandingForReturning: boolean;
   realWorldMode: boolean;
+  viewMode: '2d' | '3d';
 
   setShelfOpen: (open: boolean) => void;
   toggleShelf: () => void;
@@ -191,6 +192,8 @@ interface UiStoreState {
   enterWorkspace: (skipFutureVisits?: boolean) => void;
   openLandingPage: () => void;
   setRealWorldMode: (enabled: boolean) => void;
+  setViewMode: (mode: '2d' | '3d') => void;
+  toggleViewMode: () => void;
 }
 
 const TIMEBASE_STEPS: ScopeTimebaseMs[] = [5, 10, 25, 50, 100];
@@ -232,6 +235,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   landingOpen: getInitialLandingOpen(),
   skipLandingForReturning: loadSkipLandingPref(),
   realWorldMode: loadRealWorldMode(),
+  viewMode: '2d',
 
   setShelfOpen: (isShelfOpen) => set({ isShelfOpen }),
   toggleShelf: () => set((s) => ({ isShelfOpen: !s.isShelfOpen })),
@@ -380,4 +384,6 @@ export const useUiStore = create<UiStoreState>((set) => ({
     }
     set({ realWorldMode });
   },
+  setViewMode: (viewMode) => set({ viewMode }),
+  toggleViewMode: () => set((s) => ({ viewMode: s.viewMode === '2d' ? '3d' : '2d' })),
 }));

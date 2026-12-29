@@ -76,6 +76,8 @@ export const TopNavPill: React.FC<TopNavPillProps> = ({ onOpenReport, onOpenGall
   const setBackdrop = useCircuitStore((s) => s.setBackdrop);
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
   const openLandingPage = useUiStore((s) => s.openLandingPage);
+  const viewMode = useUiStore((s) => s.viewMode);
+  const setViewMode = useUiStore((s) => s.setViewMode);
   const toggleRunning = useCircuitStore((s) => s.toggleRunning);
   const undo = useCircuitStore((s) => s.undo);
   const redo = useCircuitStore((s) => s.redo);
@@ -192,8 +194,42 @@ export const TopNavPill: React.FC<TopNavPillProps> = ({ onOpenReport, onOpenGall
           )}
         </div>
 
-        {/* Center Hardware-Recorder Tactile Run/Stop & Scope Timebase Knob */}
+        {/* Center Hardware-Recorder Tactile Run/Stop & 2D/3D View Switch */}
         <div className="flex items-center gap-2.5">
+          <div
+            role="group"
+            aria-label="Workspace View Mode"
+            data-testid="view-mode-switch"
+            className="flex rounded-full border border-white/30 bg-white/15 p-0.5 shadow-inner"
+          >
+            <button
+              type="button"
+              data-testid="view-mode-2d-btn"
+              aria-pressed={viewMode === '2d'}
+              onClick={() => setViewMode('2d')}
+              className={`glass-focus rounded-full px-3 py-1 text-xs font-semibold transition ${
+                viewMode === '2d'
+                  ? 'glass-accent-btn'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              2D
+            </button>
+            <button
+              type="button"
+              data-testid="view-mode-3d-btn"
+              aria-pressed={viewMode === '3d'}
+              onClick={() => setViewMode('3d')}
+              className={`glass-focus rounded-full px-3 py-1 text-xs font-semibold transition ${
+                viewMode === '3d'
+                  ? 'glass-accent-btn'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              3D
+            </button>
+          </div>
+
           <TactileRunControl
             checked={isRunning}
             onChange={(next) => toggleRunning(next)}
