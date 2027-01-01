@@ -1,7 +1,7 @@
 # CircuitForge Progress
 
 **Last Updated:** 2027-01-02
-**Current Stage:** 3D Circuit Preview — Wave 4 Complete & Verified (Local Commit Only, Not Pushed)
+**Current Stage:** 3D Circuit Preview — ALL 5 WAVES COMPLETE & VERIFIED (Local Commits Only, Not Pushed)
 
 ---
 
@@ -16,21 +16,34 @@
 ### Wave 3 — Accurate 3D Models for 20 Common Parts & `model3d` Hook (Completed 2027-01-02, commit `eb1851b`)
 - Added `model3d` descriptors across 26 core/variant part files + `CONTRIBUTING.md`, upgraded all 20 common procedural 3D models, Node-safe canvas helpers, and Wave 3 unit tests.
 
-### Wave 4 — Live Simulation in 3D (Completed 2027-01-02)
-- **Pure Live Simulation Evaluators (`src/viewer3d/liveSimulation3d.ts`):** Added deterministic, unit-testable functions for LED & RGB LED brightness/mixing/burnout (`computeLed3DState`), DC/gear/vibration motor & 12V PWM fan speeds (`computeMotorAndFan3DSpeed`), servo horn angles (`computeServo3DAngleDeg`), OLED / parallel+I2C LCD / 7-segment display outputs (`computeDisplay3DState`), universal burnout/overheat detection (`isPartBurning3D`), and wire current dots (`computeWireCurrentDotMotion3D`).
-- **3D Cooling Fan, 7-Segment, Red-Hot Resistors & Universal Smoke (`src/viewer3d/models3d.ts` + 6 `model3d` tags):** Added `fan-12v-pwm` (shroud, corner holes, duct cavity, 7 angled turbine blades spinning around Y), `seven-segment` (10-pin DIP digit with individual `a..g, dp` emissive bars), resistor red-hot thermal glow (`resistorBodyMat`), universal rising smoke puffs attached to every non-breadboard component, `pickKind: 'fx'` tags on non-interactive effect meshes, and portrait silkscreen aspect ratio fix for tall DIP-16 ICs.
-- **Wave 4 Viewer & UI Polish (`src/components/viewer3d/Circuit3DViewer.tsx`):** Wired all Wave 4 evaluators into the `rAF` loop, synced `setInspectorOpen(true)` on breadboard/part clicks, softened `autoRotateSpeed` to `1.1`, added `Saved!` confirmation state on the `Shot` screenshot button, added live voltage status line (`0x3C · 5.0V`) on powered OLEDs, and made the top-right FPS pill hint responsive (`hidden xl:inline`) so it never overlaps toolbar controls on narrow windows.
-- **Wave 4 Tests (`tests/preview3d.test.ts`):** Verified real-current LED brightness scaling (`1kΩ` vs `330Ω` vs `10Ω`), RGB color mixing, resistor overheat smoke, DC/TT motor polarity & speed, 12V PWM fan RPM scaling, servo angles (`90°`/`180°`), OLED / I2C LCD / 7-segment live outputs, wire current dot direction, and new fan/7-segment 3D models (`11/11` passing).
+### Wave 4 — Live Simulation in 3D (Completed 2027-01-02, commit `2e8771c`)
+- Pure live simulation evaluators (`src/viewer3d/liveSimulation3d.ts`), 3D `fan-12v-pwm` & `seven-segment`, red-hot resistors & universal burnout smoke, OLED live status line, gentle `autoRotateSpeed = 1.1`, `Shot` -> `Saved!` confirmation, and responsive FPS pill.
 
-### Verification Snapshot (Wave 4)
+### Wave 5 — Performance, Sparky 3D & Final Verification (Completed 2027-01-02)
+- **Sparky 3D Companion (`src/viewer3d/sparky3dHelper.ts`):** Added Node/SSR-safe face canvas fallback, pre-allocated parabolic arc `pointerBeam` (zero per-frame allocations) + floating inverted cone `pointerTip`, full click-passthrough (`pickKind: 'fx'`), `reducedMotion` calm pose support, and complete geometry/material disposal.
+- **Old-Laptop Performance & Pause Loop (`src/viewer3d/models3d.ts`, `src/viewer3d/liveSimulation3d.ts`, `src/components/viewer3d/Circuit3DViewer.tsx`):**
+  - Shared unit-height pin lead geometry scaled per pin (~95% fewer `BufferGeometry` allocations).
+  - Two-tier `evaluate3DPerformanceWatchdog` (`VIEWER_3D_PERF_BUDGET`: `maxLights: 2`, `shadowsEnabled: false`; hides Sparky first on `<36 FPS` or `>=65` parts; switches to `Lite 3D` after 2× `<28 FPS` windows or immediately `<18 FPS`).
+  - True `cancelAnimationFrame` loop shutdown when `document.hidden` or `viewMode !== '3d'`, plus idle demand rendering when paused in `Lite 3D` / `prefers-reduced-motion`.
+- **Wave 5 Tests (`tests/preview3d.test.ts`):** Verified 100% part/wire placement across every Minor & Major `STARTER_EXAMPLES` circuit, generic box fallbacks (`mpu6050`, `hc-05`), Sparky 3D pointing/click-passthrough/disposal, and performance budget/watchdog thresholds (`14/14` passing).
+
+### Final Verification & Frame Rate Benchmark (Wave 5)
 - `npm.cmd run typecheck`: **0 errors**
-- `npx.cmd vitest run`: **24/24 test files passed, 147/147 tests passed**
-- `npm.cmd run build`: **Built cleanly** (`Circuit3DViewer` lazy chunk `67.76 kB` / `21.33 kB` gzip)
-- Headless Chrome Live 3D Showcase (`Std 3D`, default GPU): **60 FPS**, **0 console/runtime errors**, `Shot` button verified (`Saved!`).
-- Screenshots saved in conversation artifacts: `wave4_3d_live_glow_dots_smoke.png`, `wave4_3d_displays_motors_fan_servo.png`, `wave4_3d_inspector_autorotate_shot.png`.
+- `npx.cmd vitest run`: **24/24 test files passed, 150/150 tests passed** (incl. `14/14` in `tests/preview3d.test.ts`)
+- `npm.cmd run build`: **Built cleanly** (`Circuit3DViewer` lazy chunk `70.88 kB` / `22.44 kB` gzip)
+- Lazy loading check: **`0`** `Circuit3DViewer` chunks in 2D mode → **`1`** chunk after opening 3D.
+- Console/Runtime errors across all circuits & stress benchmark: **`0`**.
 
-### Next Step (Awaiting User "continue")
-- **3D Preview — Wave 5:** Performance optimization, Sparky 3D pointing/auto-hide polish, full verification tests, 3 different circuits in 3D from different angles (with one running) + frame rate report.
+| Circuit / Angle | Mode | Measured FPS (`rAF` / HUD) | Screenshot |
+| --- | --- | --- | --- |
+| Circuit 1: Uno + 400-pt BB + LED + OLED (Running, Iso/`Reset`) | `Std 3D` | **60 / 60 FPS** | `final_3d_circuit1_breadboard_uno_running_iso.png` |
+| Circuit 2: L293D + DC Motor + 12V Fan + Servo (Running, `Front`) | `Std 3D` | **61 / 60 FPS** | `final_3d_circuit2_motor_l293d_fan_servo_front.png` |
+| Circuit 3: ESP32 + 830-pt BB + HC-SR04 + LCD + 7-Seg (`Side`, Sparky pointing) | `Std 3D` | **60 / 60 FPS** | `final_3d_circuit3_esp32_ultrasonic_lcd_side.png` |
+| Stress: 100 parts + 198 wires | `Std 3D` (Sparky auto-hidden) | **37 / 36 FPS** | — |
+| Stress: 100 parts + 198 wires | `Lite 3D` | **61 / 60 FPS** | — |
+
+### Next Step
+- Ready for final user review (not pushed to GitHub). Push with `git push origin main` whenever approved.
 
 ---
 

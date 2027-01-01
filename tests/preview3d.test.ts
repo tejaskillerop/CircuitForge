@@ -25,8 +25,12 @@ import {
   computeMotorAndFan3DSpeed,
   computeServo3DAngleDeg,
   computeWireCurrentDotMotion3D,
+  evaluate3DPerformanceWatchdog,
   isPartBurning3D,
+  VIEWER_3D_PERF_BUDGET,
 } from '@/viewer3d/liveSimulation3d';
+import { createSparky3DGuide } from '@/viewer3d/sparky3dHelper';
+import { STARTER_EXAMPLES } from '@/examples';
 import { Circuit3DViewer, isWebGLAvailable } from '@/components/viewer3d/Circuit3DViewer';
 
 function mk(
@@ -439,5 +443,97 @@ describe('3D Circuit Preview: Layout, Wiring, Lazy Loading & Fallbacks', () => {
     const fanL = buildCircuit3DLayout([mk('fan', 'fan-12v-pwm', 0, 0), mk('seg', 'seven-segment', 180, 0)], [], getPartDefinition);
     expect(buildPartMesh3D(THREE, fanL.partLayoutMap.get('fan')!, { lite: false }).anim.fanRotor).toBeTruthy();
     expect(buildPartMesh3D(THREE, fanL.partLayoutMap.get('seg')!, { lite: false }).anim.sevenSegMats?.a).toBeTruthy();
+  });
+
+  it('places every part and wire accurately across all starter examples and renders generic fallback boxes', () => {
+    expect(STARTER_EXAMPLES.length).toBeGreaterThanOrEqual(5);
+    for (const ex of STARTER_EXAMPLES) {
+      const layout = buildCircuit3DLayout(ex.project.parts, ex.project.wires, getPartDefinition);
+      expect(layout.partLayouts.length, `part count mismatch in ${ex.id}`).toBe(ex.project.parts.length);
+      expect(layout.wireLayouts.length, `wire count mismatch in ${ex.id}`).toBe(ex.project.wires.length);
+
+      for (const pl of layout.partLayouts) {
+        expect(pl.center.x).toBeCloseTo((pl.part.x + pl.def.width / 2) * SCENE_SCALE, 4);
+        expect(pl.center.z).toBeCloseTo((pl.part.y + pl.def.height / 2) * SCENE_SCALE, 4);
+      }
+
+      for (const wl of layout.wireLayouts) {
+        expect(Number.isFinite(wl.fromPos.x) && Number.isFinite(wl.toPos.x)).toBe(true);
+        expect(wl.controlPoints).toHaveLength(5);
+      }
+    }
+
+    // Non-top-20 parts (e.g. mpu6050, hc-05) render clean labeled generic 3D boxes with exact pin meshes
+    const fallbackLayout = buildCircuit3DLayout([mk('imu', 'mpu6050', 0, 0), mk('bt', 'hc-05', 160, 0)], [], getPartDefinition);
+    for (const pl of fallbackLayout.partLayouts) {
+      expect(isSpecialized3DPart(pl.def)).toBe(false);
+      const built = buildPartMesh3D(THREE, pl, { lite: false });
+      expect(built.group.children.length).toBeGreaterThan(2);
+      expect(built.pinMeshes.length).toBe(pl.def.pins.length);
+    }
+  });
+
+  it('points Sparky 3D safely at target parts/errors with click-passthrough and clean disposal', () => {
+    const sparky = createSparky3DGuide(THREE);
+    sparky.group.traverse((obj) => {
+      expect(obj.userData.pickKind).toBe('fx');
+    });
+    expect(sparky.pointerBeam.userData.pickKind).toBe('fx');
+    expect(sparky.pointerTip.userData.pickKind).toBe('fx');
+
+    sparky.update({
+      simTimeSec: 1.5,
+      face: 'worried',
+      anchorPos: { x: -10, z: 10 },
+      targetPos: { x: 4, y: 0.4, z: -2 },
+      isError: true,
+      reducedMotion: true,
+    });
+    expect(sparky.pointerBeam.visible).toBe(true);
+    expect(sparky.pointerTip.visible).toBe(true);
+    expect((sparky.pointerBeam.material as THREE.LineBasicMaterial).color.getHex()).toBe(0xf43f5e);
+
+    sparky.update({
+      simTimeSec: 2.0,
+      face: 'happy',
+      anchorPos: { x: -10, z: 10 },
+      targetPos: null,
+      isError: false,
+    });
+    expect(sparky.pointerBeam.visible).toBe(false);
+    expect(sparky.pointerTip.visible).toBe(false);
+    expect(() => sparky.dispose()).not.toThrow();
+  });
+
+  it('enforces the old-laptop 3D performance budget and two-tier Sparky/Auto-Lite watchdog', () => {
+    expect(VIEWER_3D_PERF_BUDGET.shadowsEnabled).toBe(false);
+    expect(VIEWER_3D_PERF_BUDGET.maxLights).toBeLessThanOrEqual(2);
+
+    // Healthy 60 FPS keeps both Sparky and Std 3D active
+    expect(
+      evaluate3DPerformanceWatchdog({ currentFps: 60, slowWindows: 0, isLite3D: false, showSparky3D: true, partCount: 12 })
+    ).toEqual({ nextSlowWindows: 0, hideSparky: false, activateLite3D: false });
+
+    // Moderate dip (32 FPS) hides Sparky first before degrading the whole scene
+    expect(
+      evaluate3DPerformanceWatchdog({ currentFps: 32, slowWindows: 0, isLite3D: false, showSparky3D: true, partCount: 12 })
+    ).toEqual({ nextSlowWindows: 0, hideSparky: true, activateLite3D: false });
+
+    // Dense 70-part scene hides Sparky automatically
+    expect(
+      evaluate3DPerformanceWatchdog({ currentFps: 55, slowWindows: 0, isLite3D: false, showSparky3D: true, partCount: 70 })
+    ).toEqual({ nextSlowWindows: 0, hideSparky: true, activateLite3D: false });
+
+    // Two consecutive <28 FPS windows activate Auto-Lite 3D
+    const w1 = evaluate3DPerformanceWatchdog({ currentFps: 24, slowWindows: 0, isLite3D: false, showSparky3D: true, partCount: 12 });
+    expect(w1.activateLite3D).toBe(false);
+    expect(w1.nextSlowWindows).toBe(1);
+    const w2 = evaluate3DPerformanceWatchdog({ currentFps: 24, slowWindows: w1.nextSlowWindows, isLite3D: false, showSparky3D: false, partCount: 12 });
+    expect(w2.activateLite3D).toBe(true);
+
+    // Critical <18 FPS activates Auto-Lite 3D immediately
+    expect(
+      evaluate3DPerformanceWatchdog({ currentFps: 12, slowWindows: 0, isLite3D: false, showSparky3D: true, partCount: 12 })
+    ).toMatchObject({ activateLite3D: true, hideSparky: true });
   });
 });

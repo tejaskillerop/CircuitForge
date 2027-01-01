@@ -402,6 +402,9 @@ function attachPartPins(
   const geo = isLite
     ? new THREE.CylinderGeometry(0.11, 0.11, 0.08, 6)
     : new THREE.CylinderGeometry(0.12, 0.12, 0.09, 10);
+  // Shared unit-height lead geometry scaled per pin cuts GPU BufferGeometry allocations by ~95%
+  const leadGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 6);
+  const leadLen = isSeatedOnBreadboard ? 0.18 : Math.max(0.08, pinYLocal);
 
   for (const pin of def.pins) {
     const lx = (pin.x - cx2d) * SCENE_SCALE;
@@ -420,11 +423,8 @@ function attachPartPins(
     pinMeshes.push(mesh);
 
     // Metallic lead going down to board hole or cutting mat
-    const leadLen = isSeatedOnBreadboard ? 0.18 : Math.max(0.08, pinYLocal);
-    const lead = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.035, 0.035, leadLen, 6),
-      metalMat
-    );
+    const lead = new THREE.Mesh(leadGeo, metalMat);
+    lead.scale.y = leadLen;
     lead.position.set(lx, pinYLocal - leadLen / 2, lz);
     group.add(lead);
   }

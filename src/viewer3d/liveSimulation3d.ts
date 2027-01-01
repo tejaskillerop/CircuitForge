@@ -312,3 +312,56 @@ export function computeWireCurrentDotMotion3D(
     speed: Math.min(1.8, 0.28 + Math.abs(currentAmps) * 18),
   };
 }
+
+/**
+ * Shared 3D performance budget tuned for older integrated-GPU laptops.
+ */
+export const VIEWER_3D_PERF_BUDGET = {
+  maxLights: 2,
+  shadowsEnabled: false,
+  sparkyAutoHideFps: 36,
+  sparkyAutoHidePartCount: 65,
+  autoLiteFps: 28,
+  criticalLiteFps: 18,
+} as const;
+
+export interface PerfWatchdogResult3D {
+  nextSlowWindows: number;
+  hideSparky: boolean;
+  activateLite3D: boolean;
+}
+
+/**
+ * Two-tier adaptive watchdog:
+ * 1. Hides the optional Sparky 3D mascot first if frame rate dips below 36 FPS or part count is high.
+ * 2. Switches to Lite 3D automatically after 2 consecutive <28 FPS windows (or immediately at <18 FPS).
+ */
+export function evaluate3DPerformanceWatchdog(opts: {
+  currentFps: number;
+  slowWindows: number;
+  isLite3D: boolean;
+  showSparky3D: boolean;
+  partCount: number;
+}): PerfWatchdogResult3D {
+  if (opts.isLite3D) {
+    return { nextSlowWindows: 0, hideSparky: false, activateLite3D: false };
+  }
+
+  let hideSparky =
+    opts.showSparky3D &&
+    (opts.currentFps < VIEWER_3D_PERF_BUDGET.sparkyAutoHideFps ||
+      opts.partCount >= VIEWER_3D_PERF_BUDGET.sparkyAutoHidePartCount);
+
+  if (opts.currentFps < VIEWER_3D_PERF_BUDGET.criticalLiteFps) {
+    return { nextSlowWindows: 2, hideSparky: true, activateLite3D: true };
+  }
+
+  if (opts.currentFps < VIEWER_3D_PERF_BUDGET.autoLiteFps) {
+    const nextSlowWindows = opts.slowWindows + 1;
+    const activateLite3D = nextSlowWindows >= 2;
+    if (activateLite3D) hideSparky = true;
+    return { nextSlowWindows, hideSparky, activateLite3D };
+  }
+
+  return { nextSlowWindows: 0, hideSparky, activateLite3D: false };
+}

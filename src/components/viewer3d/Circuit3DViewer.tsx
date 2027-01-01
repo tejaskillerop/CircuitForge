@@ -41,7 +41,9 @@ import {
   computeMotorAndFan3DSpeed,
   computeServo3DAngleDeg,
   computeWireCurrentDotMotion3D,
+  evaluate3DPerformanceWatchdog,
   isPartBurning3D,
+  VIEWER_3D_PERF_BUDGET,
 } from '@/viewer3d/liveSimulation3d';
 import { createSparky3DGuide, Sparky3DGuideHandle } from '@/viewer3d/sparky3dHelper';
 
@@ -312,6 +314,12 @@ export const Circuit3DViewer: React.FC = () => {
     toTarget: THREE.Vector3;
   } | null>(null);
   const needsStaticFrameRef = useRef<boolean>(true);
+  const startLoopRef = useRef<(() => void) | null>(null);
+  const stopLoopRef = useRef<(() => void) | null>(null);
+  const reducedMotionRef = useRef<boolean>(
+    typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  );
   const motorAnglesRef = useRef<Map<string, number>>(new Map());
   const fanAnglesRef = useRef<Map<string, number>>(new Map());
   const servoAnglesRef = useRef<Map<string, number>>(new Map());
@@ -381,7 +389,7 @@ export const Circuit3DViewer: React.FC = () => {
     }
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.shadowMap.enabled = false;
+    renderer.shadowMap.enabled = VIEWER_3D_PERF_BUDGET.shadowsEnabled;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, liveStateRef.current.isLite3D ? 1 : 1.5));
     const width = Math.max(320, container.clientWidth);
     const height = Math.max(240, container.clientHeight);
@@ -433,7 +441,13 @@ export const Circuit3DViewer: React.FC = () => {
     const sparkyGuide = createSparky3DGuide(THREE);
     scene.add(sparkyGuide.group);
     scene.add(sparkyGuide.pointerBeam);
+    scene.add(sparkyGuide.pointerTip);
     sparkyRef.current = sparkyGuide;
+
+    const markStaticDirty = () => {
+      needsStaticFrameRef.current = true;
+    };
+    controls.addEventListener('change', markStaticDirty);
 
     applyCameraPreset('reset', true);
 
@@ -553,8 +567,9 @@ export const Circuit3DViewer: React.FC = () => {
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
 
-    // Animation loop (pauses completely when hidden/2D mode, detects low FPS for auto-Lite 3D)
+    // Animation loop (truly stops rAF when hidden or in 2D mode; demand-renders when idle in Lite/reduced motion)
     let rafId = 0;
+    let disposed = false;
     let lastNow = performance.now();
     let fpsAccumMs = 0;
     let fpsFrames = 0;
@@ -562,34 +577,47 @@ export const Circuit3DViewer: React.FC = () => {
     let simAnimSec = 0;
 
     const frame = (now: number) => {
-      rafId = requestAnimationFrame(frame);
       const live = liveStateRef.current;
-      if (live.viewMode !== '3d' || document.hidden) {
+      if (disposed || live.viewMode !== '3d' || document.hidden) {
+        rafId = 0;
         lastNow = now;
         return;
       }
+      rafId = requestAnimationFrame(frame);
 
       const dt = Math.min(0.1, Math.max(0.001, (now - lastNow) / 1000));
       lastNow = now;
       simAnimSec += dt;
 
-      // Track FPS every ~600ms
+      // Track FPS every ~600ms with tiered watchdog (hide Sparky first, then auto-Lite 3D)
       fpsFrames += 1;
       fpsAccumMs += dt * 1000;
       if (fpsAccumMs >= 600) {
         const currentFps = Math.round((fpsFrames * 1000) / fpsAccumMs);
         setFpsReadout(currentFps);
-        if (currentFps < 26 && !live.isLite3D) {
-          slowCount += 1;
-          if (slowCount >= 2) {
-            setAutoLite3D(true);
-            setShowSparky3D(false);
-          }
-        } else {
-          slowCount = 0;
+        const decision = evaluate3DPerformanceWatchdog({
+          currentFps,
+          slowWindows: slowCount,
+          isLite3D: live.isLite3D,
+          showSparky3D: live.showSparky3D,
+          partCount: live.parts.length,
+        });
+        slowCount = decision.nextSlowWindows;
+        if (decision.hideSparky) {
+          setShowSparky3D(false);
+        }
+        if (decision.activateLite3D) {
+          setAutoLite3D(true);
         }
         fpsFrames = 0;
         fpsAccumMs = 0;
+      }
+
+      // Skip redundant WebGL draw calls when completely idle in Lite / reduced-motion mode
+      const isIdle = !live.isRunning && !live.autoRotate && !cameraLerpRef.current?.active;
+      if (isIdle && (live.isLite3D || reducedMotionRef.current) && !needsStaticFrameRef.current) {
+        controls.update();
+        return;
       }
 
       // Smooth preset camera transitions
@@ -813,22 +841,31 @@ export const Circuit3DViewer: React.FC = () => {
         sparkyRef.current.group.visible = visible;
         if (!visible) {
           sparkyRef.current.pointerBeam.visible = false;
+          sparkyRef.current.pointerTip.visible = false;
         } else {
           const { bounds, partLayoutMap } = live.layout;
           const anchorPos = {
             x: bounds.center.x - bounds.sizeX * 0.42,
             z: bounds.center.z + bounds.sizeZ * 0.36,
           };
-          const errPartId = live.diagnostics[0]?.partInstanceIds[0];
-          const focusId = errPartId ?? live.selectedPartIds[0];
-          const targetPart: PartLayout3D | undefined = focusId ? partLayoutMap.get(focusId) : undefined;
-          const hasError = Boolean(live.diagnostics.some((d) => d.severity === 'error'));
+          const diagPartId = activeDiag?.partInstanceIds[0];
+          const errPartId = live.diagnostics.find((d) => d.severity === 'error')?.partInstanceIds[0];
+          const targetPartId = diagPartId ?? errPartId ?? live.selectedPartIds[0];
+          const targetPart: PartLayout3D | undefined = targetPartId ? partLayoutMap.get(targetPartId) : undefined;
+          const targetPos =
+            live.inspectBadge?.kind === 'pin' && !diagPartId && !errPartId
+              ? live.inspectBadge.worldPos
+              : targetPart
+              ? targetPart.center
+              : null;
+          const hasError = Boolean(errPartId);
           sparkyRef.current.update({
             simTimeSec: simAnimSec,
             face: hasError ? 'worried' : live.isRunning ? 'big_smile' : 'happy',
             anchorPos,
-            targetPos: targetPart ? targetPart.center : null,
+            targetPos,
             isError: hasError,
+            reducedMotion: reducedMotionRef.current,
           });
         }
       }
@@ -837,10 +874,42 @@ export const Circuit3DViewer: React.FC = () => {
       needsStaticFrameRef.current = false;
     };
 
-    rafId = requestAnimationFrame(frame);
+    const startLoop = () => {
+      if (disposed || rafId !== 0 || document.hidden || liveStateRef.current.viewMode !== '3d') {
+        return;
+      }
+      lastNow = performance.now();
+      needsStaticFrameRef.current = true;
+      rafId = requestAnimationFrame(frame);
+    };
+
+    const stopLoop = () => {
+      if (rafId !== 0) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+
+    startLoopRef.current = startLoop;
+    stopLoopRef.current = stopLoop;
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    startLoop();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      disposed = true;
+      stopLoop();
+      startLoopRef.current = null;
+      stopLoopRef.current = null;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      controls.removeEventListener('change', markStaticDirty);
       ro.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
@@ -859,6 +928,20 @@ export const Circuit3DViewer: React.FC = () => {
       controlsRef.current = null;
     };
   }, [webglSupported, applyCameraPreset, selectPart, selectWire, setInspectorOpen]);
+
+  // Pause/resume rAF strictly when switching between 2D and 3D views
+  useEffect(() => {
+    if (viewMode === '3d') {
+      startLoopRef.current?.();
+    } else {
+      stopLoopRef.current?.();
+    }
+  }, [viewMode]);
+
+  // Mark scene dirty whenever selection, running state, or snapshot changes during demand rendering
+  useEffect(() => {
+    needsStaticFrameRef.current = true;
+  }, [isRunning, snapshot, diagnostics, selectedPartIds, selectedWireId, inspectBadge, autoRotate, showCurrentDots, showSparky3D]);
 
   // Update DPR on Lite 3D toggle dynamically
   useEffect(() => {
