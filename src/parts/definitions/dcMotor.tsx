@@ -19,6 +19,7 @@ export const dcMotorPart: PartDefinition<DcMotorProps> = {
   pinoutNote:
     'Datasheet Ref: FA-130RA two-terminal brushed DC motor (M+ / M-). Reversing polarity reverses shaft direction. Drive via H-bridge/transistor.',
   tags: ['motor', 'dc', 'actuator', 'wheel', 'output', 'inductive'],
+  model3d: { kind: 'dc-motor' },
   width: 96,
   height: 84,
   defaultProps: {

@@ -11,6 +11,7 @@ export const slideSwitchPart: PartDefinition<SlideSwitchProps> = {
   description: '3-pin miniature PCB SPDT slide switch (SS12D00: Common connects to A or B).',
   pinoutNote: '3-pin SPDT slide switch: Pin 1 (A), Pin 2 (COM center), Pin 3 (B).',
   tags: ['switch', 'slide', 'spdt', 'input'],
+  model3d: { kind: 'slide-switch' },
   width: 82,
   height: 62,
   defaultProps: { position: 'left' },

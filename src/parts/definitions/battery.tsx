@@ -19,6 +19,7 @@ export const batteryPart: PartDefinition<BatteryProps> = {
   pinoutNote:
     'Datasheet Ref: 6LR61 / ANSI 1604A 9V PP3 battery. Positive (+) terminal is the smaller hexagonal male snap; Negative (-) is the flared socket.',
   tags: ['power', 'dc', 'supply', '9v', 'voltage', 'battery'],
+  model3d: { kind: 'battery' },
   width: 112,
   height: 76,
   defaultProps: {

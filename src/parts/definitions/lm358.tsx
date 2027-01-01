@@ -9,6 +9,7 @@ export const lm358Part: PartDefinition = {
   pinoutNote:
     'TI LM358P DIP-8 datasheet pinout (pins 1–4 left top-to-bottom, 5–8 right bottom-to-top): 1 OUT1, 2 IN1-, 3 IN1+, 4 GND, 5 IN2+, 6 IN2-, 7 OUT2, 8 VCC (3V–32V). Max output ≈ VCC - 1.5V.',
   tags: ['lm358', 'op-amp', 'amplifier', 'analog', 'dip-8', 'ic'],
+  model3d: { kind: 'dip-ic' },
   width: 120,
   height: 100,
   defaultProps: {},

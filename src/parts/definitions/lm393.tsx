@@ -9,6 +9,7 @@ export const lm393Part: PartDefinition = {
   pinoutNote:
     'TI LM393P DIP-8 datasheet pinout: 1 OUT1, 2 IN1-, 3 IN1+, 4 GND | 5 IN2+, 6 IN2-, 7 OUT2, 8 VCC (2V–36V). Outputs are open-collector — connect a pull-up resistor (e.g. 4.7kΩ–10kΩ) to VCC to see a HIGH level.',
   tags: ['lm393', 'comparator', 'open-collector', 'dip-8', 'analog', 'ic'],
+  model3d: { kind: 'dip-ic' },
   width: 120,
   height: 100,
   defaultProps: {},

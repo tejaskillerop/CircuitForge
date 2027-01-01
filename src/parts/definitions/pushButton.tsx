@@ -13,6 +13,7 @@ export const pushButtonPart: PartDefinition<PushButtonProps> = {
   pinoutNote:
     'Standard 6×6mm 4-pin tactile switch: Pins 1A & 1B (left pair) are internally shorted together; Pins 2A & 2B (right pair) are internally shorted together. Pressing closes the bridge across left and right pairs.',
   tags: ['button', 'switch', 'input', 'tactile', 'momentary', 'b3f'],
+  model3d: { kind: 'push-button' },
   width: 70,
   height: 60,
   defaultProps: {

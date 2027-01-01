@@ -1,6 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import appSourceRaw from '../src/app/App.tsx?raw';
 import '@/parts';
 import { getPartDefinition } from '@/parts/registry';
@@ -17,6 +18,7 @@ import {
   resolvePinLiveTelemetry3D,
   SCENE_SCALE,
 } from '@/viewer3d/circuit3dLayout';
+import { buildPartMesh3D, isSpecialized3DPart } from '@/viewer3d/models3d';
 import { Circuit3DViewer, isWebGLAvailable } from '@/components/viewer3d/Circuit3DViewer';
 
 function mk(
@@ -251,5 +253,97 @@ describe('3D Circuit Preview: Layout, Wiring, Lazy Loading & Fallbacks', () => {
     expect(vccInfo.voltage).toBeGreaterThan(8.5);
     expect(Math.abs(vccInfo.current) * 1000).toBeGreaterThan(18);
     expect(Math.abs(vccInfo.current) * 1000).toBeLessThan(24);
+  });
+
+  it('gives all 20 common parts explicit model3d descriptors, specialized 3D meshes, exact pin counts & true proportions', () => {
+    const commonIds = [
+      'breadboard',
+      'breadboard-full',
+      'resistor',
+      'led',
+      'battery',
+      'battery-holder',
+      'push-button',
+      'toggle-switch',
+      'slide-switch',
+      'potentiometer',
+      'capacitor',
+      'ceramic-capacitor',
+      'npn-transistor',
+      'timer-555',
+      'l293d',
+      'lm358',
+      'hc595',
+      'arduino-uno',
+      'arduino-nano',
+      'esp32-devkit',
+      'servo',
+      'dc-motor',
+      'buzzer',
+      'oled-ssd1306',
+      'lcd-16x2',
+      'ultrasonic-hcsr04',
+    ];
+
+    const instances = commonIds.map((id, idx) => mk(`p_${idx}`, id, idx * 140, 100));
+    const layout = buildCircuit3DLayout(instances, [], getPartDefinition);
+
+    for (const pLayout of layout.partLayouts) {
+      expect(pLayout.def.model3d?.kind, `missing model3d.kind on ${pLayout.def.id}`).toBeTruthy();
+      expect(isSpecialized3DPart(pLayout.def), `${pLayout.def.id} should use specialized 3D model`).toBe(true);
+      const built = buildPartMesh3D(THREE, pLayout, { lite: false });
+      expect(built.group.children.length).toBeGreaterThan(2);
+      const expectedPins = pLayout.def.id.startsWith('breadboard') ? 0 : pLayout.def.pins.length;
+      expect(built.pinMeshes.length, `pin mesh mismatch for ${pLayout.def.id}`).toBe(expectedPins);
+    }
+
+    const wOf = (id: string) => layout.partLayouts.find((p) => p.def.id === id)!.width3D;
+    expect(wOf('breadboard-full')).toBeGreaterThan(wOf('arduino-uno'));
+    expect(wOf('arduino-uno')).toBeGreaterThan(wOf('lcd-16x2'));
+    expect(wOf('lcd-16x2')).toBeGreaterThan(wOf('ultrasonic-hcsr04'));
+    expect(wOf('ultrasonic-hcsr04')).toBeGreaterThan(wOf('resistor'));
+    expect(wOf('resistor')).toBeGreaterThan(wOf('led'));
+  });
+
+  it('updates dynamic 3D geometry for resistor bands, slide switch throw, and custom model3d.build hooks', () => {
+    const r4 = mk('r4', 'resistor', 0, 0, 0, { resistance: 330, bandCount: 4, tolerancePct: 5 });
+    const r5 = mk('r5', 'resistor', 200, 0, 0, { resistance: 4700, bandCount: 5, tolerancePct: 1 });
+    const swL = mk('swL', 'slide-switch', 0, 120, 0, { position: 'left' });
+    const swR = mk('swR', 'slide-switch', 200, 120, 0, { position: 'right' });
+
+    const layout = buildCircuit3DLayout([r4, r5, swL, swR], [], getPartDefinition);
+    const b4 = buildPartMesh3D(THREE, layout.partLayoutMap.get('r4')!, { lite: false });
+    const b5 = buildPartMesh3D(THREE, layout.partLayoutMap.get('r5')!, { lite: false });
+    const countBands = (g: THREE.Object3D) => {
+      let n = 0;
+      g.traverse((o) => { if (o.userData?.isResistorBand) n += 1; });
+      return n;
+    };
+    expect(countBands(b4.group)).toBe(4);
+    expect(countBands(b5.group)).toBe(5);
+
+    const findKnobX = (g: THREE.Object3D) => {
+      let x = 0;
+      g.traverse((o) => { if (o.userData?.isSlideKnob) x = o.position.x; });
+      return x;
+    };
+    const bSwL = buildPartMesh3D(THREE, layout.partLayoutMap.get('swL')!, { lite: false });
+    const bSwR = buildPartMesh3D(THREE, layout.partLayoutMap.get('swR')!, { lite: false });
+    expect(findKnobX(bSwL.group)).toBeLessThan(0);
+    expect(findKnobX(bSwR.group)).toBeGreaterThan(0);
+
+    const customBuild = vi.fn(({ THREE: T }) => {
+      const g = new T.Group();
+      g.name = 'custom_3d_plugin';
+      return g;
+    });
+    const customDef: PartDefinition = {
+      ...getPartDefinition('resistor')!,
+      model3d: { kind: 'custom', build: customBuild },
+    };
+    const cLayout = buildCircuit3DLayout([mk('c1', 'resistor', 0, 0)], [], () => customDef);
+    const cBuilt = buildPartMesh3D(THREE, cLayout.partLayouts[0], { lite: false });
+    expect(customBuild).toHaveBeenCalledTimes(1);
+    expect(cBuilt.group.getObjectByName('custom_3d_plugin')).toBeTruthy();
   });
 });

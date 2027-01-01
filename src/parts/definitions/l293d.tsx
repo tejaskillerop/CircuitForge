@@ -13,6 +13,7 @@ export const l293dPart: PartDefinition<L293dProps> = {
   pinoutNote:
     'Texas Instruments L293DNE DIP-16 datasheet pinout (pins 1–8 down left edge, pins 9–16 up right edge). Both Channel 1 (1,2EN / 1A / 2A / 1Y / 2Y) and Channel 2 (3,4EN / 3A / 4A / 3Y / 4Y) are functional, with all four center heat-sink GND pins (4, 5, 12, 13) internally bridged.',
   tags: ['l293d', 'h-bridge', 'motor driver', 'dip-16', 'ic', 'robot'],
+  model3d: { kind: 'dip-ic' },
   width: 140,
   height: 180,
   defaultProps: {

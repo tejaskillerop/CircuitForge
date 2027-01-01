@@ -13,6 +13,7 @@ export const timer555Part: PartDefinition<Timer555Props> = {
   pinoutNote:
     'Texas Instruments NE555P DIP-8 counter-clockwise datasheet pinout: 1 GND, 2 TRIG, 3 OUT, 4 RESET (left top-to-bottom), 5 CTRL, 6 THRES, 7 DISCH, 8 VCC (right bottom-to-top).',
   tags: ['555', 'timer', 'oscillator', 'ne555', 'dip-8', 'ic', 'pwm'],
+  model3d: { kind: 'dip-ic' },
   width: 110,
   height: 100,
   defaultProps: {

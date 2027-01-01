@@ -14,6 +14,7 @@ export const lcd16x2Part: PartDefinition<Lcd16x2Props> = {
   pinoutNote:
     'Standard Hitachi HD44780 16-pin single-row top header (left-to-right): 1 VSS (GND), 2 VDD (+5V), 3 V0 (Contrast), 4 RS, 5 RW, 6 E, 7–10 D0–D3, 11–14 D4–D7, 15 A (Backlight +), 16 K (Backlight -). Text preview renders when VDD (5V) and VSS (GND) are powered.',
   tags: ['lcd', '16x2', 'hd44780', 'display', 'screen', 'character'],
+  model3d: { kind: 'lcd-16x2' },
   width: 260,
   height: 115,
   defaultProps: {

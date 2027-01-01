@@ -56,6 +56,7 @@ export const arduinoNanoPart: PartDefinition = {
   pinoutNote:
     'Official Arduino Nano V3 30-pin DIP-30 header (15 left + 15 right). A6 & A7 are analog-input-only pins (cannot be used as digital I/O). Simplified behavioral model.',
   tags: ['arduino', 'nano', 'atmega328p', '5v', 'dip30', 'breadboard'],
+  model3d: { kind: 'arduino-nano' },
   width: WIDTH,
   height: HEIGHT,
   defaultProps: { d13High: true },

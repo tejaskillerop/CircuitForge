@@ -9,6 +9,7 @@ export const uln2003Part: PartDefinition = {
   pinoutNote:
     'TI ULN2003AN DIP-16 datasheet pinout: 1–7 = IN1..IN7 (left), 8 = GND (Emitter), 9 = COM (Freewheeling Flyback Common), 10–16 = OUT7..OUT1 (open-collector low-side sinks on right).',
   tags: ['uln2003', 'darlington', 'stepper', 'relay', 'driver', 'dip-16', 'ic'],
+  model3d: { kind: 'dip-ic' },
   width: 140,
   height: 180,
   defaultProps: {},

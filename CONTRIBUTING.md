@@ -114,3 +114,19 @@ npm run build
 ```
 
 Your new part immediately appears in the searchable **Parts Shelf**, wires on the **SVG Canvas**, solves in **MNA DC simulation**, reports live **V/mA/W**, and participates in the **Smart Checker** and **Parts List**.
+
+## Optional: Add a 3D Preview Model (`model3d`)
+
+Every part works automatically in the lazy-loaded **3D Preview** with a labeled proportional box fallback. To give your part a dedicated 3D model, add the optional `model3d` field directly in the same part definition file:
+
+```ts
+model3d: {
+  // Reuse a built-in builder ('dip-ic', 'to92', 'to220', 'resistor', 'led', etc.)
+  kind: 'dip-ic',
+  // Optional overrides for the generic box fallback:
+  height: 0.48,
+  bodyColor: '#1e3a8a',
+  // Optional custom Three.js procedural builder (invoked lazily only in 3D view):
+  // build: ({ part, def, THREE, lite }) => new THREE.Group(),
+},
+```

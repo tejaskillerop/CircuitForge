@@ -1,7 +1,7 @@
 # CircuitForge Progress
 
 **Last Updated:** 2027-01-02
-**Current Stage:** 3D Circuit Preview — Wave 2 Complete & Verified (Local Commit Only, Not Pushed)
+**Current Stage:** 3D Circuit Preview — Wave 3 Complete & Verified (Local Commit Only, Not Pushed)
 
 ---
 
@@ -9,25 +9,32 @@
 
 ### Wave 1 — Foundation (Pre-existing in `7030600` / `b66ac98`, Verified Intact)
 - Added `2D | 3D` toggle pill in `TopNavPill.tsx` (`viewMode` in `useUiStore.ts`).
-- Lazy-loaded `Circuit3DViewer` (`Circuit3DViewer-BHTsKDbb.js`, `48.54 kB` / `16.01 kB` gzip) only when 3D view opens.
-- Single shared circuit state (`useCircuitStore` & `useSimulationStore`), soft cutting-mat scene, mouse/touch `OrbitControls`, `Reset` / `Top` / `Front` / `Side` presets, friendly `No-WebGL` fallback, and proportional part/pin placement.
+- Lazy-loaded `Circuit3DViewer` only when 3D view opens.
+- Single shared circuit state, soft cutting-mat scene, mouse/touch `OrbitControls`, `Reset` / `Top` / `Front` / `Side` presets, friendly `No-WebGL` fallback, and proportional part/pin placement.
 
-### Wave 2 — Wires and Breadboards (Completed 2027-01-02)
-- **Half (400-pt) & Full (830-pt) 3D Breadboards (`src/viewer3d/models3d.ts`):** High-resolution ABS deck texture with chamfered metallic-lined square sockets, recessed center DIP channel with inner shadow/highlight, rail divider grooves, red `+` / blue `−` stripes & polarity markers (honoring `splitRails` center break on 830-pt full boards), row letters (`a–e`, `f–j`), column numbers (`1, 5, 10... 30/63`), yellow peel-off adhesive backing, and molded dovetail interlock tabs (`Std 3D`). Replaced oversized circular selection/error rings on breadboards with tight rectangular perimeter frames.
-- **Realistic 3D Jumper Wires & Color-by-Meaning (`src/components/viewer3d/Circuit3DViewer.tsx`):** Upgraded jumper plugs with matte DuPont crimp housings, wire-colored strain collars, and silver male pins seated cleanly into exact breadboard holes; honors `wireSettings.colorByMeaning` and highlights selected wires with pulsing emissive glow.
-- **3D Wire, Pin & Breadboard Hole Inspection (`src/viewer3d/circuit3dLayout.ts`, `src/components/viewer3d/Circuit3DViewer.tsx`):** Added `findNearestBreadboardHole3D`, `resolvePinLiveTelemetry3D`, and `describeWireInspection3D`. Clicking any 3D jumper wire selects it in the store/inspector and displays its name, endpoints, net, live voltage, and live current. Clicking any breadboard hole (zero extra picking meshes) highlights that exact hole with a pulsing amber 3D beacon and displays its friendly label (e.g. `c3`, `top + rail, hole 5`) and live voltage. Added `disposeObject3DTree` GPU cleanup and fixed the `prevPartCountRef` auto-reframe bug.
-- **Wave 2 Tests (`tests/preview3d.test.ts`):** Verified 400/830 breadboard hole mapping, rotated hole hit detection, center DIP gap rejection, legacy `breadboard` normalization (`c1a` -> `d1`), exact jumper hole seating, and live wire/hole voltage & current inspection (`7/7` passing in `preview3d.test.ts`).
+### Wave 2 — Wires and Breadboards (Completed 2027-01-02, commit `8b79093`)
+- High-res 400-pt & 830-pt (split-rail) ABS breadboards with chamfered sockets, dovetail tabs, polarity markers, silkscreen, and tight rectangular selection frames.
+- Realistic DuPont jumper wires with crimp housings, color collars, silver tips seated in exact holes, `colorByMeaning`, and pulsing selection highlight.
+- Live 3D click inspection for wires, component pins, and breadboard holes with glowing amber beacon & `disposeObject3DTree` GPU cleanup.
 
-### Verification Snapshot (Wave 2)
+### Wave 3 — Accurate 3D Models for 20 Common Parts & `model3d` Hook (Completed 2027-01-02)
+- **Plugin `model3d` Hook (`src/parts/definitions/*.tsx`, `CONTRIBUTING.md`):** Added explicit `model3d: { kind }` descriptors across the 20 core parts and key variants (`breadboard`, `breadboard-full`, `resistor`, `led`, `battery`, `battery-holder`, `push-button`, `toggle-switch`, `slide-switch`, `potentiometer`, `capacitor`, `ceramic-capacitor`, `npn-transistor`, `timer-555`, `l293d`, `lm358`, `lm393`, `hc595`, `cd4017`, `uln2003`, `arduino-uno`, `arduino-nano`, `esp32-devkit`, `servo`, `dc-motor`, `buzzer`, `oled-ssd1306`, `lcd-16x2`, `ultrasonic-hcsr04`) without altering pins, electrical models, checker rules, or 2D SVGs. Documented the optional `model3d` field in `CONTRIBUTING.md`.
+- **Upgraded Procedural 3D Models (`src/viewer3d/models3d.ts`):**
+  - Exported `resolvePart3DModelKind(def)` and `isSpecialized3DPart(def)` (mapping DIP ICs -> `'dip-ic'`, TO-92 -> `'to92'`, TO-220 -> `'to220'`).
+  - Added Node/SSR-safe canvas helpers (`createCanvas2D` + `makeFallbackTexture`) so 3D model construction runs cleanly inside Vitest unit tests.
+  - Upgraded all 20 common parts to match 2D colors, markings, pin alignments, and proportions: 4/5-band resistor tolerance gap & metallic gold/silver sheen; translucent LED cathode flat notch & internal anvil/post silhouettes; 9V PP3 copper band & horizontal snap studs + open-top AA holder with cells; Omron B3F tactile button rivets; fixed `slide-switch` orange knob direction & `toggle-switch` throw direction; WH148 potentiometer wafer & value label; electrolytic capacitor K-vent top & polarity print; ceramic disc live EIA code (`104`); TO-92 laser print & TO-220 heatsink tab; DIP IC half-moon Pin-1 notch, orange dot & gull-wing leads; Arduino Uno R3 full headers/ICSP/reset/crystal/mounting holes; Arduino Nano V3 Mini-USB/TQFP/ICSP; ESP32 DevKit antenna/RF shield/`EN`+`BOOT`/`CP2102`/`AMS1117`; SG90 servo 3-wire JR ribbon; FA-130 DC motor copper tabs; TMB12A05 piezo buzzer brass diaphragm & `+` mark; OLED SSD1306 mounting holes & flex ribbon; LCD 16×2 16-pin header & mounting holes; HC-SR04 dual `T`/`R` cans, crystal & 4-pin header.
+- **Wave 3 Tests (`tests/preview3d.test.ts`):** Added verification that all 26 core/variant part IDs declare `model3d.kind`, resolve to specialized 3D models, build exact pin counts and true relative proportions, update dynamic 4/5-band resistor & slide-switch geometry, and invoke custom `model3d.build` hooks (`9/9` passing).
+
+### Verification Snapshot (Wave 3)
 - `npm.cmd run typecheck`: **0 errors**
-- `npx.cmd vitest run`: **24/24 test files passed, 143/143 tests passed**
-- `npm.cmd run build`: **Built cleanly** (`Circuit3DViewer` lazy chunk `48.54 kB` / `16.01 kB` gzip)
-- Headless Chrome 3D Preview (`Std 3D`, default GPU): **60 FPS**, **0 console/runtime errors**
-- Scope check: solver (`mnaSolver.ts`), 2D router (`wireRouter.ts`), Sparky chat/builder/voice/2D mascot, and 2D canvas (`CircuitCanvas.tsx`) untouched.
-- Screenshots saved in conversation artifacts: `wave2_3d_breadboards_jumpers.png`, `wave2_3d_hole_selected_voltage.png`, `wave2_3d_wire_selected_voltage.png`.
+- `npx.cmd vitest run`: **24/24 test files passed, 145/145 tests passed**
+- `npm.cmd run build`: **Built cleanly** (`Circuit3DViewer` lazy chunk `60.45 kB` / `19.19 kB` gzip)
+- Headless Chrome 3D Showcase (`Std 3D`, 27 parts on mat, default GPU): **42–49 FPS**, **0 console/runtime errors**
+- Minor polish note: tall DIP-16 IC top silkscreen (`L293DNE`, `SN74HC595N`) uses a 2:1 label texture and can be switched to a portrait texture aspect ratio in a future polish pass.
+- Screenshots saved in conversation artifacts: `wave3_3d_20_parts_overview.png`, `wave3_3d_boards_displays_sensors.png`, `wave3_3d_passives_ics_actuators.png`.
 
 ### Next Step (Awaiting User "continue")
-- **3D Preview — Wave 3:** Audit and polish accurate 3D models for the 20 most common parts with true proportions, plus add optional `model3d` descriptors to their part definition files.
+- **3D Preview — Wave 4:** Live simulation in 3D (verify & polish glowing LEDs at real brightness, spinning motors & fans at speed, moving servos, live OLED/LCD readouts, smoking burned-out parts, moving current dots, clicking parts -> inspector, screenshot button & auto-rotate).
 
 ---
 

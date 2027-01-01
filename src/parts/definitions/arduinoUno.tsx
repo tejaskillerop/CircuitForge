@@ -21,6 +21,7 @@ export const arduinoUnoPart: PartDefinition<ArduinoUnoProps> = {
   pinoutNote:
     'Datasheet Ref: Arduino Uno R3 (A000066 / ATmega328P). Full 37-pin layout: Top D0(RX)–D13 (PWM on D3/5/6/9/10/11), AREF, GND_TOP, SDA/SCL; Bottom [NC blank], IOREF, RESET, 3V3, 5V, GND×2, VIN, A0–A5 (A4=SDA, A5=SCL); Right 2×3 ICSP (MISO, 5V, SCK, MOSI, RST, GND). Live avr8js executes D2/D3/D5/D6/D9/D10/D11/D13 and A0–A2.',
   tags: ['arduino', 'uno', 'r3', 'microcontroller', 'atmega328p', 'brain', 'mcu', 'icsp'],
+  model3d: { kind: 'arduino-uno' },
   width: 350,
   height: 196,
   defaultProps: {

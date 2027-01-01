@@ -13,6 +13,7 @@ export const npnTransistorPart: PartDefinition<NpnTransistorProps> = {
   pinoutNote:
     'ON Semi / Fairchild PN2222A TO-92 front flat-face pinout: 1 = Emitter (E), 2 = Base (B), 3 = Collector (C). Note: European BC547 TO-92 and metal-can TO-18 2N2222 reverse Collector and Emitter.',
   tags: ['transistor', 'npn', '2n2222', 'pn2222a', 'to-92', 'bjt', 'switch', 'driver'],
+  model3d: { kind: 'npn-transistor' },
   width: 70,
   height: 70,
   defaultProps: {

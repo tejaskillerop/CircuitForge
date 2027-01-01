@@ -638,6 +638,7 @@ function createBreadboardDefinition(variant: BreadboardVariant): PartDefinition<
         ]
       : [],
     pins,
+    model3d: { kind: isFull ? 'breadboard-full' : 'breadboard' },
     bomSpec: () => ({
       partName: isFull
         ? '830-Point Solderless Breadboard (Full)'

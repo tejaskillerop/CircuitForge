@@ -214,6 +214,7 @@ export const resistorPart: PartDefinition<ResistorProps> = {
   pinoutNote:
     'Datasheet Ref: IEC 60062 / CFR-25 (4-band) & MFR-25 (5-band) axial resistor (non-polarized terminals A & B). Color bands update live from Resistance, Tolerance, and Band Count.',
   tags: ['passive', 'ohm', 'current limiter', 'resistor', 'e12', 'e24'],
+  model3d: { kind: 'resistor' },
   width: 100,
   height: 40,
   defaultProps: {

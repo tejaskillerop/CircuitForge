@@ -13,6 +13,7 @@ export const toggleSwitchPart: PartDefinition<ToggleSwitchProps> = {
   pinoutNote:
     'Standard 3-pin SPDT switch pinout: Pin 1 (NO / Switched B), Pin 2 (Center Common COM / A), Pin 3 (Normally Closed NC). Connecting Common (pin 2) and NO (pin 1) acts as an ON/OFF SPST switch.',
   tags: ['switch', 'toggle', 'spdt', 'spst', 'input'],
+  model3d: { kind: 'toggle-switch' },
   width: 70,
   height: 55,
   defaultProps: {

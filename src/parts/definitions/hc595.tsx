@@ -13,6 +13,7 @@ export const hc595Part: PartDefinition<Hc595Props> = {
   pinoutNote:
     'SN74HC595N DIP-16 datasheet pinout (pins 1–8 left, 9–16 right): 1–7 QB–QH, 8 GND, 9 QH\', 10 SRCLR# (active-low clear), 11 SRCLK, 12 RCLK (latch), 13 OE# (active-low enable), 14 SER, 15 QA, 16 VCC (2V–6V). Set Output Byte (0–255) in Inspector to inspect shifted QA–QH bit outputs in steady DC.',
   tags: ['74hc595', 'shift register', 'io expander', 'dip-16', 'digital', 'ic'],
+  model3d: { kind: 'dip-ic' },
   width: 140,
   height: 180,
   defaultProps: { outputByte: 170 },

@@ -12,6 +12,7 @@ export const batteryHolderPart: PartDefinition<HolderProps> = {
   description: 'Series AA battery holder (default 4×AA = 6.0V nominal, selectable 2–6 cells).',
   pinoutNote: '2-wire series battery holder: Red (+) positive, Black (-) negative.',
   tags: ['battery holder', 'aa', '6v', '3v', 'power'],
+  model3d: { kind: 'battery-holder' },
   width: 112,
   height: 70,
   defaultProps: { cellCount: 4 },

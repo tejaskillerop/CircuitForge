@@ -13,6 +13,7 @@ export const ultrasonicHcsr04Part: PartDefinition<UltrasonicProps> = {
   pinoutNote:
     'Standard HC-SR04 front transducer view (bottom 4-pin header left-to-right): 1 = VCC (5V), 2 = TRIG (Input), 3 = ECHO (Output pulse), 4 = GND. Behavioral DC model scales ECHO voltage proportionally to target distance (2–400 cm) while real hardware emits 58 µs/cm timed pulses.',
   tags: ['ultrasonic', 'hc-sr04', 'sonar', 'distance', 'sensor', 'robot'],
+  model3d: { kind: 'ultrasonic-hcsr04' },
   width: 120,
   height: 85,
   defaultProps: {

@@ -13,6 +13,7 @@ export const servoPart: PartDefinition<ServoProps> = {
   pinoutNote:
     'TowerPro SG90 standard 3-wire JR/Futaba connector: Orange = Signal (PWM 50Hz), Red = Power (+4.8V–6.0V), Brown = Ground (0V).',
   tags: ['servo', 'sg90', 'pwm', 'motor', 'actuator'],
+  model3d: { kind: 'servo' },
   width: 90,
   height: 70,
   defaultProps: {

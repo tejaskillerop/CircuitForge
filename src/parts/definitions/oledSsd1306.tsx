@@ -13,6 +13,7 @@ export const oledSsd1306Part: PartDefinition<OledProps> = {
   pinoutNote:
     'Common SSD1306 0.96" 4-pin I2C header (top left-to-right): 1 = GND, 2 = VCC (3.3V–5V), 3 = SCL (I2C Clock), 4 = SDA (I2C Data). Note: Some 0.96" PCBs swap Pin 1/2 to VCC-GND-SCL-SDA — always inspect PCB silkscreen before powering!',
   tags: ['oled', 'ssd1306', '128x64', 'i2c', 'display', 'screen'],
+  model3d: { kind: 'oled-ssd1306' },
   width: 130,
   height: 110,
   defaultProps: { textLine: 'OLED 128x64 OK' },

@@ -12,6 +12,7 @@ export const buzzerPart: PartDefinition<BuzzerProps> = {
   description: 'Polarized 12mm active piezo buzzer that sounds when powered above ~2V.',
   pinoutNote: 'TMB12A05 active piezo transducer: top (+) ring & longer lead = Positive; shorter lead = Negative (-).',
   tags: ['buzzer', 'piezo', 'sound', 'speaker', 'output'],
+  model3d: { kind: 'buzzer' },
   width: 70,
   height: 70,
   defaultProps: {

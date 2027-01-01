@@ -19,6 +19,7 @@ export const ceramicCapacitorPart: PartDefinition<CeramicCapacitorProps> = {
   description: 'Non-polarized multilayer/ceramic disc capacitor (e.g., 104 = 100nF) for decoupling and high-frequency filtering.',
   pinoutNote: 'Vishay K-Series non-polarized 2-pin radial ceramic disc: EIA 3-digit code printed on body (e.g. 104 = 100nF, 103 = 10nF, 472 = 4.7nF, 220 = 22pF).',
   tags: ['ceramic', 'capacitor', '104', 'decoupling', 'passive', 'disc'],
+  model3d: { kind: 'ceramic-capacitor' },
   width: 86,
   height: 54,
   defaultProps: { capacitanceNf: 100, ratedVoltage: 50 },

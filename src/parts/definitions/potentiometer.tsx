@@ -14,6 +14,7 @@ export const potentiometerPart: PartDefinition<PotentiometerProps> = {
   description: 'WH148 rotary 3-terminal variable resistor for voltage dividers, dimmers, or Arduino analog inputs.',
   pinoutNote: 'WH148 / PTV09 shaft-facing pinout left-to-right: 1 = CCW End, 2 = Wiper (Center), 3 = CW End.',
   tags: ['potentiometer', 'pot', 'variable', 'knob', 'divider', 'input'],
+  model3d: { kind: 'potentiometer' },
   width: 80,
   height: 80,
   defaultProps: {

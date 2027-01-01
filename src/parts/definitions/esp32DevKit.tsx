@@ -106,6 +106,7 @@ export const esp32DevKitPart: PartDefinition<Esp32Props> = {
   pinoutNote:
     'DOIT ESP32 DevKit V1 30-pin layout (15 left + 15 right). All GPIOs are strictly 3.3V logic (NOT 5V tolerant); GPIO34/35/36(VP)/39(VN) are input-only with no internal pullups; GPIO12 is a boot strapping pin. Simplified behavioral model: sketch execution maps D2→GPIO2, D3→GPIO4, D5→GPIO5, D6→GPIO18, D9→GPIO19, D10→GPIO21, D11→GPIO22, D13→GPIO13, A0→GPIO34, A1→GPIO35, A2→GPIO32 scaled to 3.3V (Wi-Fi/BLE radio not simulated).',
   tags: ['esp32', 'devkit', 'wifi', 'ble', '3.3v', 'microcontroller', 'brain', 'mcu'],
+  model3d: { kind: 'esp32-devkit' },
   width: 170,
   height: 288,
   defaultProps: {

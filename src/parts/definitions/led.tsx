@@ -30,6 +30,7 @@ export const ledPart: PartDefinition<LedProps> = {
   pinoutNote:
     'Datasheet Ref: 5mm T-1¾ LED (TLHR5400). Longer lead / rounded flange = Anode (+); shorter lead / flat flange notch = Cathode (-).',
   tags: ['light', 'diode', 'output', 'led'],
+  model3d: { kind: 'led' },
   width: 66,
   height: 76,
   defaultProps: {

@@ -13,6 +13,7 @@ export const cd4017Part: PartDefinition<Cd4017Props> = {
   pinoutNote:
     'TI CD4017BE DIP-16 datasheet pinout (note decoded Q outputs are NOT in sequential pin order!): 1 Q5, 2 Q1, 3 Q0, 4 Q2, 5 Q6, 6 Q7, 7 Q3, 8 VSS (GND) | 9 Q8, 10 Q4, 11 Q9, 12 CARRY_OUT, 13 CLK_INH, 14 CLK, 15 RESET, 16 VDD (3V–18V).',
   tags: ['cd4017', '4017', 'decade counter', 'chaser', 'dip-16', 'cmos', 'ic'],
+  model3d: { kind: 'dip-ic' },
   width: 140,
   height: 180,
   defaultProps: { activeStep: 0 },

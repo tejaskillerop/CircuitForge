@@ -28,6 +28,7 @@ export const capacitorPart: PartDefinition<CapacitorProps> = {
   description: 'Stores electrical energy in an electric field and smooths supply ripple.',
   pinoutNote: 'Polarized radial aluminum electrolytic capacitor: gray/white side stripe marks Negative (-); longer lead marks Positive (+).',
   tags: ['capacitor', 'passive', 'filter', 'decoupling', 'uf'],
+  model3d: { kind: 'capacitor' },
   width: 70,
   height: 70,
   defaultProps: {
