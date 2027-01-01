@@ -23,8 +23,8 @@ export interface Part3DAnimationTargets {
   lastLcdKey?: string;
   unoD13LedMat?: import('three').MeshStandardMaterial;
   unoOnLedMat?: import('three').MeshStandardMaterial;
-  selectionRing?: import('three').Mesh;
-  errorRing?: import('three').Mesh;
+  selectionRing?: import('three').Object3D;
+  errorRing?: import('three').Object3D;
 }
 
 export interface BuiltPart3D {
@@ -85,37 +85,49 @@ function makeBreadboardTopTexture(
   lite: boolean
 ): import('three').CanvasTexture {
   const isFull = def.id === 'breadboard-full';
-  const w = lite ? 512 : isFull ? 1024 : 512;
-  const h = lite ? 192 : 340;
+  const w = lite ? 640 : isFull ? 1536 : 1024;
+  const h = lite ? 240 : 460;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#f3f4f6';
+  // Molded off-white ABS top face
+  ctx.fillStyle = '#f5f6f8';
   ctx.fillRect(0, 0, w, h);
-
-  // Subtle recessed inner deck border
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(8, 8, w - 16, h - 16);
 
   const sx = w / def.width;
   const sy = h / def.height;
 
+  // Outer chamfer frame border
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = Math.max(2, 3 * sx * 0.5);
+  ctx.strokeRect(4, 4, w - 8, h - 8);
+
+  // Subtle rail divider grooves separating power buses from terminal strips
+  ctx.strokeStyle = '#d8dee8';
+  ctx.lineWidth = Math.max(1.5, 2 * sy);
+  for (const grooveY of [47, 183]) {
+    ctx.beginPath();
+    ctx.moveTo(10 * sx, grooveY * sy);
+    ctx.lineTo((def.width - 10) * sx, grooveY * sy);
+    ctx.stroke();
+  }
+
   // Power rail stripes (+ red, - blue)
-  const stripeStart = (isFull ? 33 : 28) * sx;
-  const stripeEnd = (isFull ? 647 : 322) * sx;
+  const stripeStart = (isFull ? 34 : 28) * sx;
+  const stripeEnd = (isFull ? 646 : 322) * sx;
   const mid = (def.width / 2) * sx;
+  const splitGapHalf = 16 * sx;
 
   const drawStripe = (yPx: number, color: string) => {
     ctx.strokeStyle = color;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = Math.max(2, 2.2 * sy);
     ctx.beginPath();
     if (splitRails && isFull) {
       ctx.moveTo(stripeStart, yPx * sy);
-      ctx.lineTo(mid - 14 * sx, yPx * sy);
-      ctx.moveTo(mid + 14 * sx, yPx * sy);
+      ctx.lineTo(mid - splitGapHalf, yPx * sy);
+      ctx.moveTo(mid + splitGapHalf, yPx * sy);
       ctx.lineTo(stripeEnd, yPx * sy);
     } else {
       ctx.moveTo(stripeStart, yPx * sy);
@@ -129,21 +141,91 @@ function makeBreadboardTopTexture(
   drawStripe(192, '#dc2626');
   drawStripe(218, '#2563eb');
 
-  // Center DIP divider ravine shading
-  ctx.fillStyle = '#dce1e8';
-  ctx.fillRect(18 * sx, 108 * sy, (def.width - 36) * sx, 14 * sy);
+  // Crisp '+' and '−' polarity markers at rail ends (and center split on full split-rail boards)
+  const markerFont = `700 ${Math.max(10, Math.round(9 * sy))}px ui-sans-serif, system-ui, sans-serif`;
+  ctx.font = markerFont;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
 
-  // Render exact socket holes in grid
-  ctx.fillStyle = '#1e293b';
-  const r = Math.max(1.5, 2.2 * sx);
+  const drawPolarity = (yPx: number, symbol: string, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillText(symbol, (isFull ? 24 : 18) * sx, yPx * sy);
+    ctx.fillText(symbol, (def.width - (isFull ? 24 : 18)) * sx, yPx * sy);
+    if (splitRails && isFull) {
+      ctx.fillText(symbol, mid - 8 * sx, yPx * sy);
+      ctx.fillText(symbol, mid + 8 * sx, yPx * sy);
+    }
+  };
+
+  drawPolarity(20, '+', '#dc2626');
+  drawPolarity(30, '−', '#2563eb');
+  drawPolarity(200, '+', '#dc2626');
+  drawPolarity(210, '−', '#2563eb');
+
+  // Center DIP divider ravine shading with top shadow & bottom highlight
+  const gapX = 16 * sx;
+  const gapW = (def.width - 32) * sx;
+  const gapY = 107 * sy;
+  const gapH = 16 * sy;
+  ctx.fillStyle = '#dce2ea';
+  ctx.fillRect(gapX, gapY, gapW, gapH);
+  ctx.fillStyle = '#b6c0ce';
+  ctx.fillRect(gapX, gapY, gapW, Math.max(2, 2.2 * sy));
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(gapX, gapY + gapH - Math.max(1.5, 1.5 * sy), gapW, Math.max(1.5, 1.5 * sy));
+
+  // Silkscreen row letters (a..e and f..j) on left & right margins
+  const cols = isFull ? 63 : 30;
+  const rowFontPx = Math.max(8, Math.round(7.4 * sy));
+  ctx.font = `700 ${rowFontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+  ctx.fillStyle = '#475569';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const topLetters = ['a', 'b', 'c', 'd', 'e'];
+  const botLetters = ['f', 'g', 'h', 'i', 'j'];
+  topLetters.forEach((ch, idx) => {
+    const py = (60 + idx * 10) * sy;
+    ctx.fillText(ch, 16 * sx, py);
+    ctx.fillText(ch, (def.width - 16) * sx, py);
+  });
+  botLetters.forEach((ch, idx) => {
+    const py = (130 + idx * 10) * sy;
+    ctx.fillText(ch, 16 * sx, py);
+    ctx.fillText(ch, (def.width - 16) * sx, py);
+  });
+
+  // Silkscreen column numbers (1, 5, 10, 15, ... plus final column)
+  const colFontPx = Math.max(7, Math.round(6.2 * sy));
+  ctx.font = `700 ${colFontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+  ctx.fillStyle = '#64748b';
+  for (let col = 1; col <= cols; col++) {
+    if (col === 1 || col % 5 === 0 || col === cols) {
+      const px = (30 + (col - 1) * 10) * sx;
+      ctx.fillText(String(col), px, 51 * sy);
+      ctx.fillText(String(col), px, 179.5 * sy);
+    }
+  }
+
+  // Render exact chamfered square socket holes with metallic spring-clip rim + dark aperture
+  const outerR = Math.max(2.1, 3.0 * Math.min(sx, sy));
+  const clipR = Math.max(1.6, 2.2 * Math.min(sx, sy));
+  const holeR = Math.max(1.2, 1.65 * Math.min(sx, sy));
   for (const pin of def.pins) {
     const px = pin.x * sx;
     const py = pin.y * sy;
-    ctx.fillRect(px - r, py - r, r * 2, r * 2);
+    if (!lite) {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(px - outerR, py - outerR, outerR * 2, outerR * 2);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(px - clipR, py - clipR, clipR * 2, clipR * 2);
+    }
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(px - holeR, py - holeR, holeR * 2, holeR * 2);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = lite ? 1 : 4;
   tex.needsUpdate = true;
   return tex;
 }
@@ -249,29 +331,47 @@ export function buildPartMesh3D(
     metalness: 0.12,
   });
 
-  // Selection / checker rings around part base on the mat/board
-  const selRingGeo = new THREE.RingGeometry(
-    Math.max(width3D, depth3D) * 0.56,
-    Math.max(width3D, depth3D) * 0.62,
-    lite ? 16 : 32
-  );
-  const selRing = new THREE.Mesh(
-    selRingGeo,
-    new THREE.MeshBasicMaterial({ color: 0xff7a3d, side: THREE.DoubleSide })
-  );
-  selRing.rotation.x = -Math.PI / 2;
-  selRing.position.y = 0.03;
-  selRing.visible = false;
+  // Selection / checker outlines around part base on the mat/board.
+  // Rectangular perimeter frame for breadboards so it never overlaps adjacent parts/boards.
+  const isBoardPart = isBreadboardPartId(part.partId);
+  const makeOutline = (colorHex: number, yPos: number): import('three').Object3D => {
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide });
+    if (isBoardPart) {
+      const frame = new THREE.Group();
+      const pad = 0.22;
+      const thick = 0.14;
+      const hw = width3D / 2 + pad;
+      const hd = depth3D / 2 + pad;
+      const topBar = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2 + thick, thick), mat);
+      topBar.rotation.x = -Math.PI / 2;
+      topBar.position.set(0, yPos, -hd);
+      const botBar = topBar.clone();
+      botBar.position.set(0, yPos, hd);
+      const leftBar = new THREE.Mesh(new THREE.PlaneGeometry(thick, hd * 2 - thick), mat);
+      leftBar.rotation.x = -Math.PI / 2;
+      leftBar.position.set(-hw, yPos, 0);
+      const rightBar = leftBar.clone();
+      rightBar.position.set(hw, yPos, 0);
+      frame.add(topBar, botBar, leftBar, rightBar);
+      frame.visible = false;
+      return frame;
+    }
+    const r = Math.max(width3D, depth3D) * 0.56;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(r, r + 0.16, lite ? 16 : 32),
+      mat
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = yPos;
+    ring.visible = false;
+    return ring;
+  };
+
+  const selRing = makeOutline(0xff7a3d, 0.03);
   group.add(selRing);
   anim.selectionRing = selRing;
 
-  const errRing = new THREE.Mesh(
-    selRingGeo,
-    new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide })
-  );
-  errRing.rotation.x = -Math.PI / 2;
-  errRing.position.y = 0.04;
-  errRing.visible = false;
+  const errRing = makeOutline(0xf43f5e, 0.04);
   group.add(errRing);
   anim.errorRing = errRing;
 
@@ -286,20 +386,50 @@ export function buildPartMesh3D(
 
   const kind = def.model3d?.kind ?? def.id;
 
-  // 1. Half & Full Breadboards
+  // 1. Half (400-pt) & Full (830-pt) Breadboards
   if (kind === 'breadboard' || kind === 'breadboard-full') {
     const split = Boolean(part.props?.splitRails);
     const tex = makeBreadboardTopTexture(THREE, def, split, lite);
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(width3D, BREADBOARD_DECK_Y, depth3D),
-      new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.65, metalness: 0.05 })
+    const backingH = 0.06;
+    const bodyH = BREADBOARD_DECK_Y - backingH;
+
+    // Classic yellow peel-off adhesive backing base
+    const backing = new THREE.Mesh(
+      new THREE.BoxGeometry(width3D * 0.995, backingH, depth3D * 0.995),
+      new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.72, metalness: 0.02 })
     );
-    body.position.y = BREADBOARD_DECK_Y / 2;
+    backing.position.y = backingH / 2;
+    group.add(backing);
+
+    // Molded ABS white chassis
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe8ecf2, roughness: 0.62, metalness: 0.04 });
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(width3D, bodyH, depth3D),
+      bodyMat
+    );
+    body.position.y = backingH + bodyH / 2;
     group.add(body);
 
+    // Molded dovetail interlock tabs on right & top edges
+    if (!lite) {
+      const sideTabGeo = new THREE.BoxGeometry(0.18, 0.28, 0.45);
+      for (const tz of [-depth3D * 0.26, depth3D * 0.26]) {
+        const tab = new THREE.Mesh(sideTabGeo, bodyMat);
+        tab.position.set(width3D / 2 + 0.08, backingH + bodyH * 0.48, tz);
+        group.add(tab);
+      }
+      const topTabGeo = new THREE.BoxGeometry(0.45, 0.28, 0.18);
+      for (const tx of [-width3D * 0.28, width3D * 0.28]) {
+        const tab = new THREE.Mesh(topTabGeo, bodyMat);
+        tab.position.set(tx, backingH + bodyH * 0.48, -depth3D / 2 - 0.08);
+        group.add(tab);
+      }
+    }
+
+    // Lit top deck plate with crisp socket holes, rails, polarity & silkscreen
     const topPlate = new THREE.Mesh(
-      new THREE.PlaneGeometry(width3D * 0.99, depth3D * 0.99),
-      new THREE.MeshBasicMaterial({ map: tex })
+      new THREE.PlaneGeometry(width3D * 0.998, depth3D * 0.998),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.04 })
     );
     topPlate.rotation.x = -Math.PI / 2;
     topPlate.position.y = BREADBOARD_DECK_Y + 0.01;

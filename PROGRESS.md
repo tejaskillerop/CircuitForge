@@ -1,7 +1,38 @@
 # CircuitForge Progress
 
-**Last Updated:** 2026-12-28
-**Current Stage:** Level Two Upgrade Part One — All 6 Waves Complete & Verified (Ready for Review, Not Pushed)
+**Last Updated:** 2027-01-02
+**Current Stage:** 3D Circuit Preview — Wave 2 Complete & Verified (Local Commit Only, Not Pushed)
+
+---
+
+## 3D Preview Progress
+
+### Wave 1 — Foundation (Pre-existing in `7030600` / `b66ac98`, Verified Intact)
+- Added `2D | 3D` toggle pill in `TopNavPill.tsx` (`viewMode` in `useUiStore.ts`).
+- Lazy-loaded `Circuit3DViewer` (`Circuit3DViewer-BHTsKDbb.js`, `48.54 kB` / `16.01 kB` gzip) only when 3D view opens.
+- Single shared circuit state (`useCircuitStore` & `useSimulationStore`), soft cutting-mat scene, mouse/touch `OrbitControls`, `Reset` / `Top` / `Front` / `Side` presets, friendly `No-WebGL` fallback, and proportional part/pin placement.
+
+### Wave 2 — Wires and Breadboards (Completed 2027-01-02)
+- **Half (400-pt) & Full (830-pt) 3D Breadboards (`src/viewer3d/models3d.ts`):** High-resolution ABS deck texture with chamfered metallic-lined square sockets, recessed center DIP channel with inner shadow/highlight, rail divider grooves, red `+` / blue `−` stripes & polarity markers (honoring `splitRails` center break on 830-pt full boards), row letters (`a–e`, `f–j`), column numbers (`1, 5, 10... 30/63`), yellow peel-off adhesive backing, and molded dovetail interlock tabs (`Std 3D`). Replaced oversized circular selection/error rings on breadboards with tight rectangular perimeter frames.
+- **Realistic 3D Jumper Wires & Color-by-Meaning (`src/components/viewer3d/Circuit3DViewer.tsx`):** Upgraded jumper plugs with matte DuPont crimp housings, wire-colored strain collars, and silver male pins seated cleanly into exact breadboard holes; honors `wireSettings.colorByMeaning` and highlights selected wires with pulsing emissive glow.
+- **3D Wire, Pin & Breadboard Hole Inspection (`src/viewer3d/circuit3dLayout.ts`, `src/components/viewer3d/Circuit3DViewer.tsx`):** Added `findNearestBreadboardHole3D`, `resolvePinLiveTelemetry3D`, and `describeWireInspection3D`. Clicking any 3D jumper wire selects it in the store/inspector and displays its name, endpoints, net, live voltage, and live current. Clicking any breadboard hole (zero extra picking meshes) highlights that exact hole with a pulsing amber 3D beacon and displays its friendly label (e.g. `c3`, `top + rail, hole 5`) and live voltage. Added `disposeObject3DTree` GPU cleanup and fixed the `prevPartCountRef` auto-reframe bug.
+- **Wave 2 Tests (`tests/preview3d.test.ts`):** Verified 400/830 breadboard hole mapping, rotated hole hit detection, center DIP gap rejection, legacy `breadboard` normalization (`c1a` -> `d1`), exact jumper hole seating, and live wire/hole voltage & current inspection (`7/7` passing in `preview3d.test.ts`).
+
+### Verification Snapshot (Wave 2)
+- `npm.cmd run typecheck`: **0 errors**
+- `npx.cmd vitest run`: **24/24 test files passed, 143/143 tests passed**
+- `npm.cmd run build`: **Built cleanly** (`Circuit3DViewer` lazy chunk `48.54 kB` / `16.01 kB` gzip)
+- Headless Chrome 3D Preview (`Std 3D`, default GPU): **60 FPS**, **0 console/runtime errors**
+- Scope check: solver (`mnaSolver.ts`), 2D router (`wireRouter.ts`), Sparky chat/builder/voice/2D mascot, and 2D canvas (`CircuitCanvas.tsx`) untouched.
+- Screenshots saved in conversation artifacts: `wave2_3d_breadboards_jumpers.png`, `wave2_3d_hole_selected_voltage.png`, `wave2_3d_wire_selected_voltage.png`.
+
+### Next Step (Awaiting User "continue")
+- **3D Preview — Wave 3:** Audit and polish accurate 3D models for the 20 most common parts with true proportions, plus add optional `model3d` descriptors to their part definition files.
+
+---
+
+## Earlier Completed Work (2026-12-28)
+**Previous Stage:** Level Two Upgrade Part One — All 6 Waves Complete & Verified (Ready for Review, Not Pushed)
 
 ---
 

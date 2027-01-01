@@ -17,12 +17,18 @@ import { useCircuitStore } from '@/state/useCircuitStore';
 import { useSimulationStore } from '@/state/useSimulationStore';
 import { useUiStore } from '@/state/useUiStore';
 import { getPartDefinition } from '@/parts/registry';
+import { formatBreadboardHoverLabel, isBreadboardPartId } from '@/parts/definitions/breadboard';
 import { formatCurrent, formatVoltage } from '@/engine/mnaSolver';
+import { getSemanticWireColor } from '@/utils/wireRouter';
 import {
   buildCircuit3DLayout,
   CameraPresetAngle,
   computeCameraPreset3D,
+  describeWireInspection3D,
+  findNearestBreadboardHole3D,
   PartLayout3D,
+  resolvePinLiveTelemetry3D,
+  Vec3,
 } from '@/viewer3d/circuit3dLayout';
 import {
   buildPartMesh3D,
@@ -145,12 +151,43 @@ function drawLcdLiveTexture(
   tex.needsUpdate = true;
 }
 
-interface PinInspectBadge {
-  partInstanceId: string;
-  partName: string;
-  pinId: string;
-  pinName: string;
-  electricalType: string;
+type Inspect3DBadge =
+  | {
+      kind: 'pin';
+      partInstanceId: string;
+      partId: string;
+      partName: string;
+      pinId: string;
+      pinName: string;
+      electricalType: string;
+      worldPos: Vec3;
+    }
+  | {
+      kind: 'wire';
+      wireId: string;
+    };
+
+function disposeObject3DTree(root: THREE.Object3D): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry) geometries.add(mesh.geometry);
+    if (mesh.material) {
+      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of list) {
+        materials.add(m);
+        const map = (m as THREE.MeshStandardMaterial).map;
+        if (map) textures.add(map);
+      }
+    }
+  });
+
+  geometries.forEach((g) => g.dispose());
+  materials.forEach((m) => m.dispose());
+  textures.forEach((t) => t.dispose());
 }
 
 /**
@@ -163,8 +200,11 @@ export const Circuit3DViewer: React.FC = () => {
   const wires = useCircuitStore((s) => s.wires);
   const isRunning = useCircuitStore((s) => s.isRunning);
   const selectedPartIds = useCircuitStore((s) => s.selectedPartIds);
+  const selectedWireId = useCircuitStore((s) => s.selectedWireId);
+  const selectedWireIds = useCircuitStore((s) => s.selectedWireIds);
   const wireSettings = useCircuitStore((s) => s.wireSettings);
   const selectPart = useCircuitStore((s) => s.selectPart);
+  const selectWire = useCircuitStore((s) => s.selectWire);
 
   const snapshot = useSimulationStore((s) => s.snapshot);
   const diagnostics = useSimulationStore((s) => s.diagnostics);
@@ -183,7 +223,7 @@ export const Circuit3DViewer: React.FC = () => {
   const [manualLite3D, setManualLite3D] = useState(false);
   const [autoLite3D, setAutoLite3D] = useState(false);
   const [fpsReadout, setFpsReadout] = useState<number>(60);
-  const [pinBadge, setPinBadge] = useState<PinInspectBadge | null>(null);
+  const [inspectBadge, setInspectBadge] = useState<Inspect3DBadge | null>(null);
 
   const isLite3D =
     manualLite3D ||
@@ -206,6 +246,9 @@ export const Circuit3DViewer: React.FC = () => {
     diagnostics,
     highlightedDiagnosticId,
     selectedPartIds,
+    selectedWireId,
+    selectedWireIds,
+    inspectBadge,
     wireSettings,
     autoRotate,
     showCurrentDots,
@@ -222,6 +265,9 @@ export const Circuit3DViewer: React.FC = () => {
     diagnostics,
     highlightedDiagnosticId,
     selectedPartIds,
+    selectedWireId,
+    selectedWireIds,
+    inspectBadge,
     wireSettings,
     autoRotate,
     showCurrentDots,
@@ -235,8 +281,10 @@ export const Circuit3DViewer: React.FC = () => {
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const circuitGroupRef = useRef<THREE.Group | null>(null);
+  const pinBeaconRef = useRef<THREE.Mesh | null>(null);
   const sparkyRef = useRef<Sparky3DGuideHandle | null>(null);
   const partVisualsRef = useRef<Map<string, BuiltPart3D>>(new Map());
+  const wireVisualsRef = useRef<Map<string, { mat: THREE.MeshStandardMaterial; baseColor: THREE.Color }>>(new Map());
   const pickTargetsRef = useRef<THREE.Object3D[]>([]);
   const wireDotsRef = useRef<
     Array<{
@@ -354,6 +402,16 @@ export const Circuit3DViewer: React.FC = () => {
     scene.add(circuitGroup);
     circuitGroupRef.current = circuitGroup;
 
+    // Glowing ring beacon shown over the selected component pin or breadboard hole
+    const pinBeaconGeo = new THREE.RingGeometry(0.14, 0.25, 24);
+    const pinBeaconMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide });
+    const pinBeacon = new THREE.Mesh(pinBeaconGeo, pinBeaconMat);
+    pinBeacon.rotation.x = -Math.PI / 2;
+    pinBeacon.visible = false;
+    pinBeacon.name = 'pin_selection_beacon';
+    scene.add(pinBeacon);
+    pinBeaconRef.current = pinBeacon;
+
     const sparkyGuide = createSparky3DGuide(THREE);
     scene.add(sparkyGuide.group);
     scene.add(sparkyGuide.pointerBeam);
@@ -392,33 +450,86 @@ export const Circuit3DViewer: React.FC = () => {
       raycaster.setFromCamera(ndc, camera);
       const hits = raycaster.intersectObjects(pickTargetsRef.current, true);
       if (hits.length === 0) {
-        setPinBadge(null);
+        setInspectBadge(null);
+        selectWire(null, false);
         return;
       }
 
-      // Prioritize exact pin ring hits before part body hits
-      const pinHit = hits.find((h) => h.object.userData?.pickKind === 'pin');
-      const targetHit = pinHit ?? hits.find((h) => h.object.userData?.partInstanceId);
-      if (!targetHit) return;
+      const firstDist = hits[0].distance;
+      const pinHit = hits.find(
+        (h) => h.object.userData?.pickKind === 'pin' && h.distance <= firstDist + 0.35
+      );
+      const wireHit = hits.find(
+        (h) => h.object.userData?.pickKind === 'wire' && h.distance <= firstDist + 0.28
+      );
 
-      const ud = targetHit.object.userData;
-      const partId = String(ud.partInstanceId);
-      selectPart(partId, false);
-      setInspectorOpen(true);
-
-      if (ud.pickKind === 'pin') {
+      // Prefer exact component pin hits, then jumper wires, then breadboard holes / part bodies
+      if (pinHit && (!wireHit || pinHit.distance <= wireHit.distance + 0.12)) {
+        const ud = pinHit.object.userData;
+        const partId = String(ud.partInstanceId);
+        const pinId = String(ud.pinId);
+        selectPart(partId, false);
+        setInspectorOpen(true);
         const partObj = liveStateRef.current.parts.find((p) => p.instanceId === partId);
         const def = partObj ? getPartDefinition(partObj.partId) : undefined;
-        setPinBadge({
+        const pinLayout = liveStateRef.current.layout.partLayoutMap.get(partId)?.pins[pinId];
+        setInspectBadge({
+          kind: 'pin',
           partInstanceId: partId,
+          partId: partObj?.partId ?? '',
           partName: def?.name ?? 'Part',
-          pinId: String(ud.pinId),
-          pinName: String(ud.pinName ?? ud.pinId),
+          pinId,
+          pinName: String(ud.pinName ?? pinId),
           electricalType: String(ud.electricalType ?? 'passive'),
+          worldPos: pinLayout?.worldPos ?? {
+            x: pinHit.point.x,
+            y: pinHit.point.y,
+            z: pinHit.point.z,
+          },
         });
-      } else {
-        setPinBadge(null);
+        return;
       }
+
+      if (wireHit) {
+        const wireId = String(wireHit.object.userData.wireId);
+        selectWire(wireId, false);
+        setInspectBadge({ kind: 'wire', wireId });
+        return;
+      }
+
+      const partHit = hits.find((h) => h.object.userData?.partInstanceId);
+      if (!partHit) return;
+      const partId = String(partHit.object.userData.partInstanceId);
+      const partObj = liveStateRef.current.parts.find((p) => p.instanceId === partId);
+      const def = partObj ? getPartDefinition(partObj.partId) : undefined;
+
+      if (partObj && def && isBreadboardPartId(partObj.partId)) {
+        const bLayout = liveStateRef.current.layout.partLayoutMap.get(partId);
+        const hole = bLayout
+          ? findNearestBreadboardHole3D(bLayout, partHit.point.x, partHit.point.z, 4.6)
+          : null;
+        selectPart(partId, false);
+        if (hole) {
+          setInspectBadge({
+            kind: 'pin',
+            partInstanceId: partId,
+            partId: partObj.partId,
+            partName: def.name,
+            pinId: hole.pinId,
+            pinName: formatBreadboardHoverLabel(partObj, hole.pinId),
+            electricalType: hole.electricalType,
+            worldPos: hole.worldPos,
+          });
+          return;
+        }
+        setInspectBadge(null);
+        setInspectorOpen(true);
+        return;
+      }
+
+      selectPart(partId, false);
+      setInspectorOpen(true);
+      setInspectBadge(null);
     };
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
@@ -607,7 +718,35 @@ export const Circuit3DViewer: React.FC = () => {
         }
       }
 
-      // Animate wire current dots along energized jumper curves
+      // Highlight selected jumper wires & animate current dots along energized curves
+      const activeWireSet = new Set<string>(live.selectedWireIds);
+      if (live.selectedWireId) activeWireSet.add(live.selectedWireId);
+      if (live.inspectBadge?.kind === 'wire') activeWireSet.add(live.inspectBadge.wireId);
+
+      wireVisualsRef.current.forEach((entry, wId) => {
+        const isSel = activeWireSet.has(wId);
+        if (isSel) {
+          entry.mat.emissive.copy(entry.baseColor);
+          entry.mat.emissiveIntensity = 0.55 + Math.sin(simAnimSec * 5) * 0.12;
+        } else {
+          entry.mat.emissive.setHex(0x000000);
+          entry.mat.emissiveIntensity = 0;
+        }
+      });
+
+      // Position glowing amber beacon on selected pin or breadboard hole
+      if (pinBeaconRef.current) {
+        if (live.inspectBadge?.kind === 'pin') {
+          const wp = live.inspectBadge.worldPos;
+          pinBeaconRef.current.visible = true;
+          pinBeaconRef.current.position.set(wp.x, wp.y + 0.025, wp.z);
+          const pulse = 1 + Math.sin(simAnimSec * 5) * 0.08;
+          pinBeaconRef.current.scale.set(pulse, pulse, 1);
+        } else {
+          pinBeaconRef.current.visible = false;
+        }
+      }
+
       const showDots = live.showCurrentDots && !live.isLite3D && live.isRunning && live.wireSettings.showCurrentDots;
       for (const wd of wireDotsRef.current) {
         const metrics = live.snapshot?.wireMetrics[wd.wireId];
@@ -663,6 +802,12 @@ export const Circuit3DViewer: React.FC = () => {
       ro.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      if (circuitGroupRef.current) {
+        disposeObject3DTree(circuitGroupRef.current);
+      }
+      pinBeaconGeo.dispose();
+      pinBeaconMat.dispose();
+      pinBeaconRef.current = null;
       controls.dispose();
       sparkyGuide.dispose();
       renderer.dispose();
@@ -671,7 +816,7 @@ export const Circuit3DViewer: React.FC = () => {
       cameraRef.current = null;
       controlsRef.current = null;
     };
-  }, [webglSupported, applyCameraPreset, selectPart, setInspectorOpen]);
+  }, [webglSupported, applyCameraPreset, selectPart, selectWire, setInspectorOpen]);
 
   // Update DPR on Lite 3D toggle dynamically
   useEffect(() => {
@@ -685,11 +830,13 @@ export const Circuit3DViewer: React.FC = () => {
     const root = circuitGroupRef.current;
     if (!root) return;
 
-    // Clear previous scene meshes cleanly
+    // Clear & dispose previous scene meshes cleanly
+    disposeObject3DTree(root);
     while (root.children.length > 0) {
       root.remove(root.children[0]);
     }
     partVisualsRef.current.clear();
+    wireVisualsRef.current.clear();
     pickTargetsRef.current = [];
     wireDotsRef.current = [];
 
@@ -720,33 +867,56 @@ export const Circuit3DViewer: React.FC = () => {
       pickTargetsRef.current.push(...built.pinMeshes, built.group);
     }
 
-    // 3. Build 3D Curved Jumper Wires with Plug Ends + Current Flow Dots
-    const plugGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.36, isLite3D ? 6 : 10);
-    const brassTipGeo = new THREE.CylinderGeometry(0.05, 0.04, 0.18, 6);
-    const tipMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.25, metalness: 0.85 });
+    // 3. Build 3D Curved Jumper Wires with DuPont Plug Housings, Color Collars, Silver Pins & Current Dots
+    const housingGeo = new THREE.BoxGeometry(0.21, 0.36, 0.21);
+    const housingMat = new THREE.MeshStandardMaterial({
+      color: 0x1e2430,
+      roughness: 0.58,
+      metalness: 0.14,
+    });
+    const collarGeo = new THREE.CylinderGeometry(0.115, 0.095, 0.10, isLite3D ? 6 : 10);
+    const pinTipGeo = new THREE.CylinderGeometry(0.042, 0.034, 0.22, 6);
+    const tipMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.24, metalness: 0.88 });
     const dotGeo = new THREE.SphereGeometry(0.11, 8, 6);
     const dotMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+
+    const colorByMeaning = liveStateRef.current.wireSettings.colorByMeaning;
+    const netInfo = liveStateRef.current.snapshot?.netInfo;
 
     for (const wLayout of wireLayouts) {
       const pts = wLayout.controlPoints.map((p) => new THREE.Vector3(p.x, p.y, p.z));
       const curve = new THREE.CatmullRomCurve3(pts);
+      const wireHex = colorByMeaning
+        ? getSemanticWireColor(wLayout.wire, liveStateRef.current.parts, netInfo, getPartDefinition)
+        : wLayout.wire.color || '#ff6a3d';
+      const baseColor = new THREE.Color(wireHex);
       const wireMat = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(wLayout.wire.color || '#ff6a3d'),
-        roughness: 0.38,
-        metalness: 0.12,
+        color: baseColor,
+        roughness: 0.36,
+        metalness: 0.1,
       });
-      const tubeGeo = new THREE.TubeGeometry(curve, isLite3D ? 14 : 26, 0.085, isLite3D ? 5 : 8, false);
+      const tubeGeo = new THREE.TubeGeometry(curve, isLite3D ? 14 : 28, 0.082, isLite3D ? 5 : 8, false);
       const tube = new THREE.Mesh(tubeGeo, wireMat);
+      tube.userData = { pickKind: 'wire', wireId: wLayout.wire.id };
       root.add(tube);
+      pickTargetsRef.current.push(tube);
+      wireVisualsRef.current.set(wLayout.wire.id, { mat: wireMat, baseColor });
 
-      // Insulated plug housings sitting in the exact holes/pins at both ends
+      // Realistic DuPont crimp housings, color strain collars & silver male pins seated in the exact holes
       for (const endPos of [wLayout.fromPos, wLayout.toPos]) {
-        const plug = new THREE.Mesh(plugGeo, wireMat);
-        plug.position.set(endPos.x, endPos.y + 0.22, endPos.z);
-        root.add(plug);
+        const housing = new THREE.Mesh(housingGeo, housingMat);
+        housing.position.set(endPos.x, endPos.y + 0.24, endPos.z);
+        housing.userData = { pickKind: 'wire', wireId: wLayout.wire.id };
+        root.add(housing);
+        pickTargetsRef.current.push(housing);
 
-        const tip = new THREE.Mesh(brassTipGeo, tipMat);
-        tip.position.set(endPos.x, endPos.y + 0.02, endPos.z);
+        const collar = new THREE.Mesh(collarGeo, wireMat);
+        collar.position.set(endPos.x, endPos.y + 0.45, endPos.z);
+        collar.userData = { pickKind: 'wire', wireId: wLayout.wire.id };
+        root.add(collar);
+
+        const tip = new THREE.Mesh(pinTipGeo, tipMat);
+        tip.position.set(endPos.x, endPos.y + 0.03, endPos.z);
         root.add(tip);
       }
 
@@ -762,23 +932,50 @@ export const Circuit3DViewer: React.FC = () => {
     }
 
     needsStaticFrameRef.current = true;
-  }, [layout, isLite3D]);
+  }, [layout, isLite3D, wireSettings.colorByMeaning]);
+
+  // Keep 3D inspection badge in sync if a wire is selected from the 2D store / externally
+  useEffect(() => {
+    if (selectedWireId) {
+      setInspectBadge((prev) =>
+        prev?.kind === 'wire' && prev.wireId === selectedWireId
+          ? prev
+          : { kind: 'wire', wireId: selectedWireId }
+      );
+    } else {
+      setInspectBadge((prev) => (prev?.kind === 'wire' ? null : prev));
+    }
+  }, [selectedWireId]);
 
   // Reframe nicely only when parts count changes significantly (initial open or loading new example)
   const prevPartCountRef = useRef(0);
   useEffect(() => {
-    if (parts.length !== prevPartCountRef.current) {
-      const wasEmpty = prevPartCountRef.current === 0;
+    const prev = prevPartCountRef.current;
+    if (parts.length !== prev) {
       prevPartCountRef.current = parts.length;
-      if (wasEmpty || Math.abs(parts.length - prevPartCountRef.current) > 2) {
+      if (prev === 0 || Math.abs(parts.length - prev) > 2) {
         applyCameraPreset('reset', false);
       }
     }
   }, [parts.length, applyCameraPreset]);
 
-  const pinTelemetry = pinBadge ? snapshot?.partStates[pinBadge.partInstanceId] : undefined;
-  const pinV = pinBadge ? pinTelemetry?.pinVoltages[pinBadge.pinId] ?? 0 : 0;
-  const pinI = pinBadge ? pinTelemetry?.pinCurrents[pinBadge.pinId] ?? 0 : 0;
+  const pinTelemetry =
+    inspectBadge?.kind === 'pin'
+      ? resolvePinLiveTelemetry3D(
+          snapshot,
+          inspectBadge.partInstanceId,
+          inspectBadge.pinId,
+          inspectBadge.partId
+        )
+      : null;
+
+  const inspectedWireObj =
+    inspectBadge?.kind === 'wire'
+      ? wires.find((w) => w.id === inspectBadge.wireId) ?? null
+      : null;
+  const wireInspection = inspectedWireObj
+    ? describeWireInspection3D(inspectedWireObj, parts, snapshot, getPartDefinition)
+    : null;
 
   if (!webglSupported) {
     return (
@@ -922,23 +1119,61 @@ export const Circuit3DViewer: React.FC = () => {
         </span>
       </div>
 
-      {/* Pin inspection tooltip on 3D pin click */}
-      {pinBadge && (
+      {/* Pin / Breadboard Hole / Jumper Wire inspection tooltip on 3D click */}
+      {inspectBadge?.kind === 'pin' && pinTelemetry && (
         <div
           data-testid="viewer-3d-pin-badge"
           className="glass-pill absolute bottom-4 left-4 z-20 flex items-center gap-2.5 px-3.5 py-2 text-xs shadow-xl"
         >
           <div>
             <div className="font-semibold text-white">
-              {pinBadge.partName} · <span className="text-orange-300">{pinBadge.pinName}</span>
+              {inspectBadge.partName} · <span className="text-orange-300">{inspectBadge.pinName}</span>
             </div>
             <div className="font-mono text-[11px] text-teal-300">
-              {pinBadge.electricalType.toUpperCase()} • {isRunning ? `${formatVoltage(pinV)} • ${formatCurrent(pinI)}` : 'Standby (click Run)'}
+              {inspectBadge.electricalType.toUpperCase()}
+              {pinTelemetry.netId ? ` (${pinTelemetry.netId === '0' ? 'GND' : pinTelemetry.netId})` : ''}
+              {' • '}
+              {formatVoltage(pinTelemetry.voltage)}
+              {isRunning && Math.abs(pinTelemetry.current) >= 1e-6
+                ? ` • ${formatCurrent(pinTelemetry.current)}`
+                : !isRunning
+                ? ' (Standby)'
+                : ''}
             </div>
           </div>
           <button
             type="button"
-            onClick={() => setPinBadge(null)}
+            onClick={() => setInspectBadge(null)}
+            className="rounded-full px-1.5 py-0.5 text-xs text-slate-300 hover:bg-white/15"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {inspectBadge?.kind === 'wire' && wireInspection && (
+        <div
+          data-testid="viewer-3d-pin-badge"
+          className="glass-pill absolute bottom-4 left-4 z-20 flex items-center gap-2.5 px-3.5 py-2 text-xs shadow-xl"
+        >
+          <div>
+            <div className="font-semibold text-white">
+              <span className="text-orange-300">{wireInspection.name}</span> · {wireInspection.endpoints}
+            </div>
+            <div className="font-mono text-[11px] text-teal-300">
+              WIRE
+              {wireInspection.netId ? ` (${wireInspection.netId === '0' ? 'GND' : wireInspection.netId})` : ''}
+              {' • '}
+              {formatVoltage(wireInspection.voltage)}
+              {isRunning ? ` • ${formatCurrent(wireInspection.current)}` : ' (Standby)'}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setInspectBadge(null);
+              selectWire(null, false);
+            }}
             className="rounded-full px-1.5 py-0.5 text-xs text-slate-300 hover:bg-white/15"
           >
             ×

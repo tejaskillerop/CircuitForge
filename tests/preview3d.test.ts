@@ -7,10 +7,14 @@ import { getPartDefinition } from '@/parts/registry';
 import { PartDefinition, PartInstance, WireInstance } from '@/parts/types';
 import { parseProjectJson } from '@/state/storage';
 import { useUiStore } from '@/state/useUiStore';
+import { solveCircuitDC } from '@/engine/mnaSolver';
 import {
   BREADBOARD_DECK_Y,
   buildCircuit3DLayout,
   computeCameraPreset3D,
+  describeWireInspection3D,
+  findNearestBreadboardHole3D,
+  resolvePinLiveTelemetry3D,
   SCENE_SCALE,
 } from '@/viewer3d/circuit3dLayout';
 import { Circuit3DViewer, isWebGLAvailable } from '@/components/viewer3d/Circuit3DViewer';
@@ -128,7 +132,7 @@ describe('3D Circuit Preview: Layout, Wiring, Lazy Loading & Fallbacks', () => {
       version: 1,
       projectName: 'Old 6-Col Breadboard Save',
       parts: [
-        { instanceId: 'bb_old', partId: 'breadboard-half', x: 100, y: 100, rotation: 0, props: {} },
+        { instanceId: 'bb_old', partId: 'breadboard', x: 100, y: 100, rotation: 0, props: {} },
         { instanceId: 'bat_old', partId: 'battery', x: 20, y: 20, rotation: 0, props: { voltage: 9 } },
       ],
       wires: [
@@ -136,9 +140,15 @@ describe('3D Circuit Preview: Layout, Wiring, Lazy Loading & Fallbacks', () => {
       ],
     });
 
-    // Legacy 'breadboard-half' id parses cleanly and normalizes 'c1a' -> 'd1'
+    // Legacy 'breadboard' id parses cleanly and normalizes 'c1a' -> 'd1' and resolves in 3D layout
     const parsed = parseProjectJson(legacyJson);
     expect(parsed.wires[0].to.pinId).toBe('d1');
+    const parsedLayout = buildCircuit3DLayout(parsed.parts, parsed.wires, getPartDefinition);
+    expect(parsedLayout.wireLayouts).toHaveLength(1);
+    expect(parsedLayout.wireLayouts[0].toPos.x).toBeCloseTo(
+      parsedLayout.partLayoutMap.get('bb_old')!.pins.d1.worldPos.x,
+      4
+    );
 
     // Optional plugin model3d hook type-check & passthrough
     const customDef: PartDefinition = {
@@ -159,5 +169,87 @@ describe('3D Circuit Preview: Layout, Wiring, Lazy Loading & Fallbacks', () => {
     expect(html).toContain('viewer-3d-fallback');
     expect(html).toContain('3D Preview Unavailable');
     expect(html).toContain('Return to 2D Editor');
+  });
+
+  it('maps half (400-pt) and full (830-pt) breadboard holes accurately and rejects clicks in the center gap', () => {
+    const half = mk('bb_half', 'breadboard', 100, 80, 0);
+    const full = mk('bb_full', 'breadboard-full', 100, 360, 0, { splitRails: true });
+    const halfRot = mk('bb_rot', 'breadboard', 600, 100, 90);
+
+    const layout = buildCircuit3DLayout([half, full, halfRot], [], getPartDefinition);
+    const half3d = layout.partLayoutMap.get('bb_half')!;
+    const full3d = layout.partLayoutMap.get('bb_full')!;
+    const rot3d = layout.partLayoutMap.get('bb_rot')!;
+
+    expect(Object.keys(half3d.pins)).toHaveLength(400);
+    expect(Object.keys(full3d.pins)).toHaveLength(830);
+
+    // Every breadboard hole lies flat on the top deck surface
+    expect(half3d.pins.a12.worldPos.y).toBeCloseTo(BREADBOARD_DECK_Y + 0.03, 4);
+    expect(full3d.pins.bn50.worldPos.y).toBeCloseTo(BREADBOARD_DECK_Y + 0.03, 4);
+
+    // Exact hits resolve to exact holes (including rotated boards)
+    const a12 = half3d.pins.a12.worldPos;
+    expect(findNearestBreadboardHole3D(half3d, a12.x + 0.04, a12.z - 0.03)?.pinId).toBe('a12');
+
+    const tp5 = full3d.pins.tp5.worldPos;
+    expect(findNearestBreadboardHole3D(full3d, tp5.x, tp5.z)?.pinId).toBe('tp5');
+
+    const bn50 = full3d.pins.bn50.worldPos;
+    expect(findNearestBreadboardHole3D(full3d, bn50.x, bn50.z)?.pinId).toBe('bn50');
+
+    const rotHole = rot3d.pins.e15.worldPos;
+    expect(findNearestBreadboardHole3D(rot3d, rotHole.x + 0.02, rotHole.z + 0.02)?.pinId).toBe('e15');
+
+    // Center DIP channel gap between row e (y=100) and row f (y=130) must return null
+    const midGapZ = (half3d.pins.e10.worldPos.z + half3d.pins.f10.worldPos.z) / 2;
+    expect(findNearestBreadboardHole3D(half3d, half3d.pins.e10.worldPos.x, midGapZ)).toBeNull();
+  });
+
+  it('seats jumper wires in exact breadboard holes and reports live wire & hole voltages', () => {
+    const bat = mk('bat_1', 'battery', 20, 120, 0, { voltage: 9 });
+    const bb = mk('bb_1', 'breadboard', 180, 100, 0);
+    const res = mk('r_1', 'resistor', 560, 120, 0, { resistance: 330 });
+    const led = mk('led_1', 'led', 560, 220, 0, { color: 'red' });
+    const gnd = mk('gnd_1', 'ground', 40, 280, 0);
+
+    const wires: WireInstance[] = [
+      { id: 'w_vcc', from: { partInstanceId: 'bat_1', pinId: 'pos' }, to: { partInstanceId: 'bb_1', pinId: 'tp1' }, color: '#ef4444', label: 'VCC_FEED' },
+      { id: 'w_rail_r', from: { partInstanceId: 'bb_1', pinId: 'tp5' }, to: { partInstanceId: 'r_1', pinId: 'a' }, color: '#f97316' },
+      { id: 'w_r_col', from: { partInstanceId: 'r_1', pinId: 'b' }, to: { partInstanceId: 'bb_1', pinId: 'a10' }, color: '#f59e0b' },
+      { id: 'w_col_led', from: { partInstanceId: 'bb_1', pinId: 'e10' }, to: { partInstanceId: 'led_1', pinId: 'anode' }, color: '#eab308', label: 'LED_NODE' },
+      { id: 'w_led_tn', from: { partInstanceId: 'led_1', pinId: 'cathode' }, to: { partInstanceId: 'bb_1', pinId: 'tn5' }, color: '#14b8a6' },
+      { id: 'w_tn_gnd', from: { partInstanceId: 'bb_1', pinId: 'tn1' }, to: { partInstanceId: 'gnd_1', pinId: 'gnd' }, color: '#334155', label: 'GND_RET' },
+      { id: 'w_bat_gnd', from: { partInstanceId: 'bat_1', pinId: 'neg' }, to: { partInstanceId: 'gnd_1', pinId: 'gnd' }, color: '#334155' },
+    ];
+
+    const parts = [bat, bb, res, led, gnd];
+    const layout = buildCircuit3DLayout(parts, wires, getPartDefinition);
+    const snapshot = solveCircuitDC(parts, wires, 0, true);
+
+    const wVccLayout = layout.wireLayouts.find((w) => w.wire.id === 'w_vcc')!;
+    const bb3d = layout.partLayoutMap.get('bb_1')!;
+    expect(wVccLayout.toPluggedBoard).toBe(true);
+    expect(wVccLayout.toPos.x).toBeCloseTo(bb3d.pins.tp1.worldPos.x, 4);
+    expect(wVccLayout.toPos.y).toBeCloseTo(BREADBOARD_DECK_Y + 0.03, 4);
+    expect(wVccLayout.toPos.z).toBeCloseTo(bb3d.pins.tp1.worldPos.z, 4);
+
+    // Live telemetry propagates across internal breadboard rail/column buses (a10 == c10 == e10)
+    const tp1Tel = resolvePinLiveTelemetry3D(snapshot, 'bb_1', 'tp1', 'breadboard');
+    const c10Tel = resolvePinLiveTelemetry3D(snapshot, 'bb_1', 'c10', 'breadboard');
+    const tn5Tel = resolvePinLiveTelemetry3D(snapshot, 'bb_1', 'tn5', 'breadboard');
+    expect(tp1Tel.voltage).toBeGreaterThan(8.5);
+    expect(c10Tel.voltage).toBeGreaterThan(1.7);
+    expect(c10Tel.voltage).toBeLessThan(2.4);
+    expect(tn5Tel.voltage).toBeCloseTo(0, 2);
+
+    // Wire inspection formats custom label, breadboard hole name, live voltage & current
+    const vccWire = wires.find((w) => w.id === 'w_vcc')!;
+    const vccInfo = describeWireInspection3D(vccWire, parts, snapshot, getPartDefinition);
+    expect(vccInfo.name).toBe('VCC_FEED');
+    expect(vccInfo.endpoints).toContain('top + rail, hole 1');
+    expect(vccInfo.voltage).toBeGreaterThan(8.5);
+    expect(Math.abs(vccInfo.current) * 1000).toBeGreaterThan(18);
+    expect(Math.abs(vccInfo.current) * 1000).toBeLessThan(24);
   });
 });

@@ -1,6 +1,8 @@
 import { getPartDefinition } from '@/parts/registry';
+import { SimulationSnapshot } from '@/engine/types';
 import {
   computeBreadboardSeatings,
+  formatBreadboardHoverLabel,
   isBreadboardPartId,
   normalizeLegacyBreadboardPinId,
 } from '@/parts/definitions/breadboard';
@@ -276,4 +278,93 @@ export function computeCameraPreset3D(
         target: { x: center.x, y: 0.45, z: center.z },
       };
   }
+}
+
+/**
+ * Finds the nearest physical breadboard hole to a world-space (x, z) hit on the board's top deck.
+ * Works cleanly for any board rotation (0/90/180/270) with zero extra picking meshes.
+ */
+export function findNearestBreadboardHole3D(
+  layout: PartLayout3D,
+  worldX: number,
+  worldZ: number,
+  maxPxDist = 4.6
+): PinLayout3D | null {
+  if (!isBreadboardPartId(layout.part.partId)) return null;
+  const maxWorldDistSq = (maxPxDist * SCENE_SCALE) ** 2;
+  let best: PinLayout3D | null = null;
+  let bestDistSq = maxWorldDistSq;
+
+  for (const pin of Object.values(layout.pins)) {
+    const dx = worldX - pin.worldPos.x;
+    const dz = worldZ - pin.worldPos.z;
+    const distSq = dx * dx + dz * dz;
+    if (distSq <= bestDistSq) {
+      bestDistSq = distSq;
+      best = pin;
+    }
+  }
+  return best;
+}
+
+/**
+ * Resolves live node voltage, pin current, and net ID for any component pin or breadboard hole.
+ */
+export function resolvePinLiveTelemetry3D(
+  snapshot: SimulationSnapshot | null | undefined,
+  partInstanceId: string,
+  pinId: string,
+  partId?: string
+): { voltage: number; current: number; netId: string | null } {
+  const normPinId = partId ? normalizeLegacyBreadboardPinId(partId, pinId) : pinId;
+  const netId = snapshot?.netInfo?.pinKeyToNet[`${partInstanceId}:${normPinId}`] ?? null;
+  const partState = snapshot?.partStates[partInstanceId];
+  const voltage =
+    partState?.pinVoltages[normPinId] !== undefined
+      ? partState.pinVoltages[normPinId]
+      : netId !== null && snapshot?.nodeVoltages[netId] !== undefined
+      ? snapshot.nodeVoltages[netId]
+      : 0;
+  const current = partState?.pinCurrents[normPinId] ?? 0;
+  return { voltage, current, netId };
+}
+
+/**
+ * Builds human-friendly name, endpoint summary, and live voltage/current readout for a 3D jumper wire.
+ */
+export function describeWireInspection3D(
+  wire: WireInstance,
+  parts: PartInstance[],
+  snapshot: SimulationSnapshot | null | undefined,
+  getDef: (partId: string) => PartDefinition | undefined = getPartDefinition
+): { name: string; endpoints: string; voltage: number; current: number; netId: string | null } {
+  const partMap = new Map(parts.map((p) => [p.instanceId, p]));
+  const formatEndpoint = (ep: { partInstanceId: string; pinId: string }): string => {
+    const part = partMap.get(ep.partInstanceId);
+    const def = part ? getDef(part.partId) : undefined;
+    if (!part) return ep.pinId;
+    if (isBreadboardPartId(part.partId)) {
+      return `${def?.name ?? 'Breadboard'} (${formatBreadboardHoverLabel(part, ep.pinId)})`;
+    }
+    const normPinId = normalizeLegacyBreadboardPinId(part.partId, ep.pinId);
+    const pinDef = def?.pins.find((p) => p.id === normPinId);
+    return `${def?.name ?? part.partId} (${pinDef?.name ?? normPinId})`;
+  };
+
+  const fromPart = partMap.get(wire.from.partInstanceId);
+  const fromTel = resolvePinLiveTelemetry3D(
+    snapshot,
+    wire.from.partInstanceId,
+    wire.from.pinId,
+    fromPart?.partId
+  );
+  const metrics = snapshot?.wireMetrics[wire.id];
+
+  return {
+    name: wire.label?.trim() ? wire.label.trim() : 'Jumper Wire',
+    endpoints: `${formatEndpoint(wire.from)} → ${formatEndpoint(wire.to)}`,
+    voltage: metrics?.voltage ?? fromTel.voltage,
+    current: metrics?.current ?? 0,
+    netId: fromTel.netId,
+  };
 }
