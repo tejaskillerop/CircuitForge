@@ -19,6 +19,14 @@ import {
   SCENE_SCALE,
 } from '@/viewer3d/circuit3dLayout';
 import { buildPartMesh3D, isSpecialized3DPart } from '@/viewer3d/models3d';
+import {
+  computeDisplay3DState,
+  computeLed3DState,
+  computeMotorAndFan3DSpeed,
+  computeServo3DAngleDeg,
+  computeWireCurrentDotMotion3D,
+  isPartBurning3D,
+} from '@/viewer3d/liveSimulation3d';
 import { Circuit3DViewer, isWebGLAvailable } from '@/components/viewer3d/Circuit3DViewer';
 
 function mk(
@@ -345,5 +353,91 @@ describe('3D Circuit Preview: Layout, Wiring, Lazy Loading & Fallbacks', () => {
     const cBuilt = buildPartMesh3D(THREE, cLayout.partLayouts[0], { lite: false });
     expect(customBuild).toHaveBeenCalledTimes(1);
     expect(cBuilt.group.getObjectByName('custom_3d_plugin')).toBeTruthy();
+  });
+
+  it('scales LED brightness with real current, mixes RGB channels, and triggers smoke on burnout & overheat', () => {
+    // Compare 1kΩ vs 330Ω vs 150Ω on 9V red LED
+    const evalLed = (ohms: number) => {
+      const bat = mk('bat', 'battery', 0, 0, 0, { voltage: 9 });
+      const r = mk('r', 'resistor', 120, 0, 0, { resistance: ohms, powerRating: 0.25 });
+      const led = mk('led', 'led', 240, 0, 0, { color: 'red' });
+      const gnd = mk('gnd', 'ground', 0, 120);
+      const wires: WireInstance[] = [
+        { id: 'w1', from: { partInstanceId: 'bat', pinId: 'pos' }, to: { partInstanceId: 'r', pinId: 'a' }, color: '#ef4444' },
+        { id: 'w2', from: { partInstanceId: 'r', pinId: 'b' }, to: { partInstanceId: 'led', pinId: 'anode' }, color: '#f97316' },
+        { id: 'w3', from: { partInstanceId: 'led', pinId: 'cathode' }, to: { partInstanceId: 'gnd', pinId: 'gnd' }, color: '#14b8a6' },
+        { id: 'w4', from: { partInstanceId: 'bat', pinId: 'neg' }, to: { partInstanceId: 'gnd', pinId: 'gnd' }, color: '#14b8a6' },
+      ];
+      const snap = solveCircuitDC([bat, r, led, gnd], wires, 0, true);
+      return {
+        ledState: computeLed3DState(getPartDefinition('led')!, led.props, snap.partStates.led, true),
+        resBurning: isPartBurning3D(getPartDefinition('resistor')!, r.props, snap.partStates.r, true),
+      };
+    };
+
+    const dim = evalLed(1000);
+    const mid = evalLed(330);
+    const directBurn = evalLed(10); // Over-currents LED (>30mA) and overheats 0.25W resistor!
+    expect(mid.ledState.brightness).toBeGreaterThan(dim.ledState.brightness);
+    expect(mid.ledState.emissiveIntensity).toBeGreaterThan(dim.ledState.emissiveIntensity);
+    expect(mid.ledState.burnedOut).toBe(false);
+    expect(mid.resBurning).toBe(false);
+    expect(directBurn.ledState.burnedOut).toBe(true);
+    expect(directBurn.resBurning).toBe(true);
+
+    // RGB LED mixes R + B currents into purple/magenta
+    const rgbDef = getPartDefinition('rgb-led')!;
+    const rgbMixed = computeLed3DState(
+      rgbDef,
+      {},
+      { pinVoltages: {}, pinCurrents: { r: 0.018, g: 0, b: 0.018 }, powerWatts: 0.09, simTimeSec: 0 },
+      true
+    );
+    expect((rgbMixed.colorHex >> 16) & 0xff).toBeGreaterThan(180); // Red
+    expect((rgbMixed.colorHex >> 8) & 0xff).toBe(0); // Green
+    expect(rgbMixed.colorHex & 0xff).toBeGreaterThan(180); // Blue
+  });
+
+  it('spins motors & 12V PWM fans at live speed/direction, moves servos, updates displays & drives wire dots', () => {
+    const motDef = getPartDefinition('dc-motor')!;
+    const ttDef = getPartDefinition('hobby-gear-motor')!;
+    const fanDef = getPartDefinition('fan-12v-pwm')!;
+    const srvDef = getPartDefinition('servo')!;
+
+    const fwd = computeMotorAndFan3DSpeed(motDef, { ratedVoltage: 9 }, { pinVoltages: { a: 9, b: 0 }, pinCurrents: {}, powerWatts: 0, simTimeSec: 0 }, true);
+    const rev = computeMotorAndFan3DSpeed(motDef, { ratedVoltage: 9 }, { pinVoltages: { a: 0, b: 9 }, pinCurrents: {}, powerWatts: 0, simTimeSec: 0 }, true);
+    expect(fwd.radPerSec).toBeGreaterThan(0);
+    expect(rev.radPerSec).toBeCloseTo(-fwd.radPerSec, 4);
+
+    const ttFwd = computeMotorAndFan3DSpeed(ttDef, {}, { pinVoltages: { pos: 6, neg: 0 }, pinCurrents: {}, powerWatts: 0, simTimeSec: 0 }, true);
+    expect(ttFwd.radPerSec).toBeGreaterThan(0);
+
+    const fanLow = computeMotorAndFan3DSpeed(fanDef, {}, { pinVoltages: { v12: 12, gnd: 0, pwm: 1 }, pinCurrents: {}, powerWatts: 0, simTimeSec: 0 }, true);
+    const fanHigh = computeMotorAndFan3DSpeed(fanDef, {}, { pinVoltages: { v12: 12, gnd: 0, pwm: 5 }, pinCurrents: {}, powerWatts: 0, simTimeSec: 0 }, true);
+    expect(fanHigh.rpm).toBeGreaterThan(fanLow.rpm);
+    expect(fanHigh.radPerSec).toBeGreaterThan(fanLow.radPerSec);
+
+    expect(computeServo3DAngleDeg(srvDef, { angle: 90 }, { pinVoltages: { vcc: 5, gnd: 0, sig: 2.5 }, pinCurrents: {}, powerWatts: 0, simTimeSec: 0 }, true)).toBeCloseTo(90, 1);
+    expect(computeServo3DAngleDeg(srvDef, { angle: 90 }, { pinVoltages: { vcc: 5, gnd: 0, sig: 5.0 }, pinCurrents: {}, powerWatts: 0, simTimeSec: 0 }, true)).toBeCloseTo(180, 1);
+
+    // Displays (OLED, Parallel LCD, I2C LCD, 7-Segment)
+    const oled = computeDisplay3DState(getPartDefinition('oled-ssd1306')!, { textLine: 'Hello 3D' }, { pinVoltages: { vcc: 3.3, gnd: 0 }, pinCurrents: {}, powerWatts: 0, simTimeSec: 0 }, true);
+    expect(oled.kind === 'oled' && oled.powered && oled.line1 === 'Hello 3D' && oled.statusLine.includes('3.3V')).toBe(true);
+
+    const lcdI2c = computeDisplay3DState(getPartDefinition('lcd-16x2-i2c')!, { line1: 'I2C Live', line2: 'OK' }, { pinVoltages: { vcc: 5, gnd: 0 }, pinCurrents: {}, powerWatts: 0, simTimeSec: 0 }, true);
+    expect(lcdI2c.kind === 'lcd' && lcdI2c.powered && lcdI2c.line1 === 'I2C Live').toBe(true);
+
+    const seg = computeDisplay3DState(getPartDefinition('seven-segment')!, { color: 'red' }, { pinVoltages: { com: 0, a: 2.0, b: 2.0 }, pinCurrents: { a: -0.015, b: -0.015 }, powerWatts: 0.06, simTimeSec: 0 }, true);
+    expect(seg.kind === 'seven-segment' && seg.segments.a > 0.5 && seg.segments.c === 0).toBe(true);
+
+    // Wire current dots reflect direction & running state
+    expect(computeWireCurrentDotMotion3D(0.021, true, true)).toMatchObject({ active: true, direction: 1 });
+    expect(computeWireCurrentDotMotion3D(-0.021, true, true)).toMatchObject({ active: true, direction: -1 });
+    expect(computeWireCurrentDotMotion3D(0.021, false, true).active).toBe(false);
+
+    // Verify new fan & 7-segment 3D models build cleanly with rotor & segment materials
+    const fanL = buildCircuit3DLayout([mk('fan', 'fan-12v-pwm', 0, 0), mk('seg', 'seven-segment', 180, 0)], [], getPartDefinition);
+    expect(buildPartMesh3D(THREE, fanL.partLayoutMap.get('fan')!, { lite: false }).anim.fanRotor).toBeTruthy();
+    expect(buildPartMesh3D(THREE, fanL.partLayoutMap.get('seg')!, { lite: false }).anim.sevenSegMats?.a).toBeTruthy();
   });
 });

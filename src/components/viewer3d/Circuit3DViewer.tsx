@@ -35,6 +35,14 @@ import {
   BuiltPart3D,
   Part3DAnimationTargets,
 } from '@/viewer3d/models3d';
+import {
+  computeDisplay3DState,
+  computeLed3DState,
+  computeMotorAndFan3DSpeed,
+  computeServo3DAngleDeg,
+  computeWireCurrentDotMotion3D,
+  isPartBurning3D,
+} from '@/viewer3d/liveSimulation3d';
 import { createSparky3DGuide, Sparky3DGuideHandle } from '@/viewer3d/sparky3dHelper';
 
 export function isWebGLAvailable(): boolean {
@@ -105,7 +113,8 @@ function drawOledLiveTexture(
   ctx: CanvasRenderingContext2D,
   tex: THREE.CanvasTexture,
   powered: boolean,
-  line: string
+  line: string,
+  statusLine = '0x3C OK'
 ): void {
   ctx.fillStyle = powered ? '#050b16' : '#090d14';
   ctx.fillRect(0, 0, 256, 144);
@@ -117,7 +126,10 @@ function drawOledLiveTexture(
     ctx.font = '700 20px ui-monospace, SFMono-Regular, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(line.slice(0, 18), 128, 74, 220);
+    ctx.fillText(line.slice(0, 18), 128, 62, 220);
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '600 13px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText(statusLine.slice(0, 22), 128, 104, 220);
   } else {
     ctx.fillStyle = '#334155';
     ctx.font = '600 14px ui-monospace, monospace';
@@ -224,6 +236,7 @@ export const Circuit3DViewer: React.FC = () => {
   const [autoLite3D, setAutoLite3D] = useState(false);
   const [fpsReadout, setFpsReadout] = useState<number>(60);
   const [inspectBadge, setInspectBadge] = useState<Inspect3DBadge | null>(null);
+  const [screenshotSaved, setScreenshotSaved] = useState(false);
 
   const isLite3D =
     manualLite3D ||
@@ -300,7 +313,9 @@ export const Circuit3DViewer: React.FC = () => {
   } | null>(null);
   const needsStaticFrameRef = useRef<boolean>(true);
   const motorAnglesRef = useRef<Map<string, number>>(new Map());
+  const fanAnglesRef = useRef<Map<string, number>>(new Map());
   const servoAnglesRef = useRef<Map<string, number>>(new Map());
+  const screenshotTimerRef = useRef<number | null>(null);
 
   const applyCameraPreset = useCallback(
     (preset: CameraPresetAngle, immediate = false) => {
@@ -342,6 +357,9 @@ export const Circuit3DViewer: React.FC = () => {
         .replace(/^-|-$/g, '') || 'circuitforge';
     a.download = `${slug}-3d.png`;
     a.click();
+    setScreenshotSaved(true);
+    if (screenshotTimerRef.current !== null) window.clearTimeout(screenshotTimerRef.current);
+    screenshotTimerRef.current = window.setTimeout(() => setScreenshotSaved(false), 1400);
   }, []);
 
   // Initialize Three.js Scene, Renderer, OrbitControls & Main Loop once on mount
@@ -509,6 +527,7 @@ export const Circuit3DViewer: React.FC = () => {
           ? findNearestBreadboardHole3D(bLayout, partHit.point.x, partHit.point.z, 4.6)
           : null;
         selectPart(partId, false);
+        setInspectorOpen(true);
         if (hole) {
           setInspectBadge({
             kind: 'pin',
@@ -588,7 +607,7 @@ export const Circuit3DViewer: React.FC = () => {
       }
 
       controls.autoRotate = live.autoRotate;
-      controls.autoRotateSpeed = 1.4;
+      controls.autoRotateSpeed = 1.1;
       controls.update();
 
       // Update live part simulation visuals cleanly in-place
@@ -612,59 +631,68 @@ export const Circuit3DViewer: React.FC = () => {
           anim.errorRing.visible = errSet.has(pLayout.part.instanceId);
         }
 
-        // LED glow & burnout smoke
+        const isBurning = isPartBurning3D(pLayout.def, pLayout.part.props, rt, live.isRunning);
+
+        // LED & RGB LED glow (real current proportionality + RGB mixing)
         if (anim.ledDomeMat) {
-          const amps = Math.abs(rt?.pinCurrents.anode ?? 0);
-          const ma = amps * 1000;
-          const isBurned = live.isRunning && (ma > 30 || pLayout.def.getLiveReading?.(rt ?? { pinVoltages: {}, pinCurrents: {}, powerWatts: 0, simTimeSec: 0 }, pLayout.part.props)?.burnedOut);
-          if (isBurned) {
-            anim.ledDomeMat.color.setHex(0x2a1a14);
-            anim.ledDomeMat.emissive.setHex(0x1f0a06);
-            anim.ledDomeMat.emissiveIntensity = 0.25;
-            if (anim.ledHalo) anim.ledHalo.visible = false;
-            if (anim.smokeGroup) {
-              anim.smokeGroup.visible = !live.isLite3D;
-              anim.smokeGroup.children.forEach((puff, idx) => {
-                const cycle = ((simAnimSec * 0.9 + idx * 0.33) % 1);
-                puff.position.y = cycle * 1.15;
-                puff.scale.setScalar(0.8 + cycle * 0.65);
-              });
-            }
-          } else {
-            if (anim.ledBaseColorHex !== undefined) {
-              anim.ledDomeMat.color.setHex(anim.ledBaseColorHex);
-              anim.ledDomeMat.emissive.setHex(anim.ledBaseColorHex);
-            }
-            const bright = live.isRunning ? Math.min(1.4, ma / 20) : 0;
-            anim.ledDomeMat.emissiveIntensity = live.isRunning ? 0.14 + bright * 2.1 : 0.08;
-            if (anim.ledHalo && anim.ledHaloMat) {
-              anim.ledHalo.visible = !live.isLite3D && live.isRunning && bright > 0.06;
-              anim.ledHaloMat.opacity = Math.min(0.45, bright * 0.32);
-            }
-            if (anim.smokeGroup) anim.smokeGroup.visible = false;
+          const ledState = computeLed3DState(pLayout.def, pLayout.part.props, rt, live.isRunning);
+          anim.ledDomeMat.color.setHex(ledState.colorHex);
+          anim.ledDomeMat.emissive.setHex(ledState.colorHex);
+          anim.ledDomeMat.emissiveIntensity = ledState.emissiveIntensity;
+          if (anim.ledHalo && anim.ledHaloMat) {
+            anim.ledHalo.visible = !live.isLite3D && ledState.haloOpacity > 0.01;
+            anim.ledHaloMat.color.setHex(ledState.colorHex);
+            anim.ledHaloMat.opacity = ledState.haloOpacity;
           }
         }
 
-        // DC Motor spin proportional to voltage & polarity
-        if (anim.motorRotor) {
-          const vDiff = rt ? (rt.pinVoltages.a ?? 0) - (rt.pinVoltages.b ?? 0) : 0;
-          if (live.isRunning && Math.abs(vDiff) > 0.35) {
+        // Overheated resistor red-hot thermal glow
+        if (anim.resistorBodyMat && anim.resistorBaseColorHex !== undefined) {
+          if (isBurning) {
+            const pulse = 0.65 + Math.sin(simAnimSec * 8) * 0.25;
+            anim.resistorBodyMat.color.setHex(0xdc2626);
+            anim.resistorBodyMat.emissive.setHex(0xef4444);
+            anim.resistorBodyMat.emissiveIntensity = pulse;
+          } else {
+            anim.resistorBodyMat.color.setHex(anim.resistorBaseColorHex);
+            anim.resistorBodyMat.emissive.setHex(0x000000);
+            anim.resistorBodyMat.emissiveIntensity = 0;
+          }
+        }
+
+        // Universal burnout / overheat billowing smoke puffs
+        if (anim.smokeGroup) {
+          anim.smokeGroup.visible = isBurning && !live.isLite3D;
+          if (anim.smokeGroup.visible) {
+            anim.smokeGroup.children.forEach((puff, idx) => {
+              const cycle = (simAnimSec * 0.85 + idx * 0.33) % 1;
+              puff.position.y = cycle * 1.35;
+              puff.position.x = Math.sin(simAnimSec * 2.2 + idx * 2) * 0.16 * cycle;
+              puff.scale.setScalar(0.75 + cycle * 0.85);
+            });
+          }
+        }
+
+        // DC / Gear / Vibration Motor & 12V PWM Fan spin proportional to voltage & PWM
+        if (anim.motorRotor || anim.fanRotor) {
+          const speed = computeMotorAndFan3DSpeed(pLayout.def, pLayout.part.props, rt, live.isRunning);
+          if (anim.motorRotor && Math.abs(speed.radPerSec) > 0.01) {
             const cur = motorAnglesRef.current.get(pLayout.part.instanceId) ?? 0;
-            const next = cur + dt * vDiff * 3.4;
+            const next = cur + dt * speed.radPerSec;
             motorAnglesRef.current.set(pLayout.part.instanceId, next);
             anim.motorRotor.rotation.x = next;
+          }
+          if (anim.fanRotor && Math.abs(speed.radPerSec) > 0.01) {
+            const cur = fanAnglesRef.current.get(pLayout.part.instanceId) ?? 0;
+            const next = cur + dt * speed.radPerSec;
+            fanAnglesRef.current.set(pLayout.part.instanceId, next);
+            anim.fanRotor.rotation.y = next;
           }
         }
 
         // Servo horn smooth angle (0-180 deg)
         if (anim.servoArm) {
-          const sigV = rt ? (rt.pinVoltages.sig ?? 0) - (rt.pinVoltages.gnd ?? 0) : 0;
-          const vcc = rt ? (rt.pinVoltages.vcc ?? 0) - (rt.pinVoltages.gnd ?? 0) : 0;
-          const fallbackDeg = Number(pLayout.part.props.angle ?? 90);
-          const targetDeg =
-            live.isRunning && vcc >= 4.0 && sigV > 0.05
-              ? Math.max(0, Math.min(180, (sigV / 5) * 180))
-              : fallbackDeg;
+          const targetDeg = computeServo3DAngleDeg(pLayout.def, pLayout.part.props, rt, live.isRunning);
           const targetRad = ((targetDeg - 90) * Math.PI) / 180;
           const curRad = servoAnglesRef.current.get(pLayout.part.instanceId) ?? targetRad;
           const nextRad = curRad + (targetRad - curRad) * Math.min(1, dt * 10);
@@ -694,26 +722,43 @@ export const Circuit3DViewer: React.FC = () => {
 
         // OLED live CanvasTexture
         if (anim.oledCtx && anim.oledTex) {
-          const vcc = rt ? (rt.pinVoltages.vcc ?? 0) - (rt.pinVoltages.gnd ?? 0) : 0;
-          const powered = live.isRunning && vcc >= 2.8;
-          const txt = String(pLayout.part.props.textLine ?? 'OLED 128x64 OK');
-          const key = `${powered}|${txt}`;
-          if (anim.lastOledKey !== key) {
-            anim.lastOledKey = key;
-            drawOledLiveTexture(anim.oledCtx, anim.oledTex, powered, txt);
+          const disp = computeDisplay3DState(pLayout.def, pLayout.part.props, rt, live.isRunning);
+          if (disp.kind === 'oled') {
+            const key = `${disp.powered}|${disp.line1}|${disp.statusLine}`;
+            if (anim.lastOledKey !== key) {
+              anim.lastOledKey = key;
+              drawOledLiveTexture(anim.oledCtx, anim.oledTex, disp.powered, disp.line1, disp.statusLine);
+            }
           }
         }
 
-        // LCD 16x2 live CanvasTexture
+        // LCD 16x2 / 20x4 / I2C live CanvasTexture
         if (anim.lcdCtx && anim.lcdTex) {
-          const vdd = rt ? (rt.pinVoltages.vdd ?? 0) - (rt.pinVoltages.vss ?? 0) : 0;
-          const powered = live.isRunning && vdd >= 4.0;
-          const l1 = String(pLayout.part.props.line1 ?? 'CircuitForge v1');
-          const l2 = String(pLayout.part.props.line2 ?? 'Ready');
-          const key = `${powered}|${l1}|${l2}`;
-          if (anim.lastLcdKey !== key) {
-            anim.lastLcdKey = key;
-            drawLcdLiveTexture(anim.lcdCtx, anim.lcdTex, powered, l1, l2);
+          const disp = computeDisplay3DState(pLayout.def, pLayout.part.props, rt, live.isRunning);
+          if (disp.kind === 'lcd') {
+            const key = `${disp.powered}|${disp.line1}|${disp.line2}`;
+            if (anim.lastLcdKey !== key) {
+              anim.lastLcdKey = key;
+              drawLcdLiveTexture(anim.lcdCtx, anim.lcdTex, disp.powered, disp.line1, disp.line2);
+            }
+          }
+        }
+
+        // 7-Segment Display individual bars a..g + dp
+        if (anim.sevenSegMats && anim.sevenSegBaseHex !== undefined) {
+          const disp = computeDisplay3DState(pLayout.def, pLayout.part.props, rt, live.isRunning);
+          if (disp.kind === 'seven-segment') {
+            for (const [segId, mat] of Object.entries(anim.sevenSegMats)) {
+              const lvl = disp.segments[segId as keyof typeof disp.segments] ?? 0;
+              if (lvl > 0.05) {
+                mat.color.setHex(disp.burnedOut ? 0x2a1a14 : anim.sevenSegBaseHex);
+                mat.emissive.setHex(anim.sevenSegBaseHex);
+                mat.emissiveIntensity = disp.burnedOut ? 0.2 : 0.35 + lvl * 1.9;
+              } else {
+                mat.color.setHex(0x2a1e24);
+                mat.emissiveIntensity = 0.03;
+              }
+            }
           }
         }
       }
@@ -747,18 +792,15 @@ export const Circuit3DViewer: React.FC = () => {
         }
       }
 
-      const showDots = live.showCurrentDots && !live.isLite3D && live.isRunning && live.wireSettings.showCurrentDots;
+      const showDots = live.showCurrentDots && !live.isLite3D && live.wireSettings.showCurrentDots;
       for (const wd of wireDotsRef.current) {
         const metrics = live.snapshot?.wireMetrics[wd.wireId];
-        const iAmps = metrics?.current ?? 0;
-        const active = showDots && Math.abs(iAmps) >= 1e-4;
-        const dir = iAmps >= 0 ? 1 : -1;
-        const speed = Math.min(1.8, 0.28 + Math.abs(iAmps) * 18);
+        const motion = computeWireCurrentDotMotion3D(metrics?.current ?? 0, live.isRunning, showDots);
 
         wd.meshes.forEach((dot, idx) => {
-          dot.visible = active;
-          if (active) {
-            let t = (simAnimSec * speed * dir + idx / wd.meshes.length) % 1;
+          dot.visible = motion.active;
+          if (motion.active) {
+            let t = (simAnimSec * motion.speed * motion.direction + idx / wd.meshes.length) % 1;
             if (t < 0) t += 1;
             dot.position.copy(wd.curve.getPointAt(t));
           }
@@ -1100,17 +1142,21 @@ export const Circuit3DViewer: React.FC = () => {
           data-testid="3d-screenshot-btn"
           onClick={handleScreenshot}
           title="Save 3D view screenshot as PNG"
-          className="glass-focus flex items-center gap-1 rounded-full px-2.5 py-1 font-medium text-[var(--text-primary)] hover:bg-white/15"
+          className={`glass-focus flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition ${
+            screenshotSaved
+              ? 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/50'
+              : 'text-[var(--text-primary)] hover:bg-white/15'
+          }`}
         >
           <Camera className="h-3 w-3" />
-          Shot
+          {screenshotSaved ? 'Saved!' : 'Shot'}
         </button>
       </div>
 
       {/* Top-right Read-only Indicator & FPS badge */}
       <div className="glass-pill pointer-events-none absolute right-14 top-3.5 z-20 flex items-center gap-2 px-3 py-1 font-mono text-[10.5px] text-slate-200">
         <Sparkles className="h-3 w-3 text-orange-400" />
-        <span>3D View · Drag to orbit · Scroll zoom</span>
+        <span className="hidden xl:inline">3D View · Drag to orbit · Scroll zoom</span>
         <span
           data-testid="viewer-3d-fps"
           className="rounded-full bg-white/10 px-1.5 py-0.5 text-emerald-300"

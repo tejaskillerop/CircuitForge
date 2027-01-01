@@ -8,6 +8,7 @@ export const rgbLedPart: PartDefinition = {
   description: '4-pin common-cathode RGB LED (R, GND Cathode, G, B) mixing live red/green/blue glow.',
   pinoutNote: '5mm Common-Cathode RGB LED (left-to-right): 1 = Red, 2 = Common Cathode (- longest leg), 3 = Green, 4 = Blue. Needs a resistor per color channel!',
   tags: ['rgb', 'led', 'tri-color', 'output'],
+  model3d: { kind: 'rgb-led' },
   width: 84,
   height: 76,
   defaultProps: {},

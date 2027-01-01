@@ -8,6 +8,7 @@ export const vibrationMotorPart: PartDefinition = {
   description: '10×2.7mm flat coin ERM haptic vibration motor (3.0V nominal, ~75mA).',
   pinoutNote: '2-wire coin ERM motor: Red (+), Blue/Black (-).',
   tags: ['vibration', 'haptic', 'erm', 'coin motor', '3v', 'output'],
+  model3d: { kind: 'vibration-motor' },
   width: 76,
   height: 70,
   defaultProps: {},

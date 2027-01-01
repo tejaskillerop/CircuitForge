@@ -22,6 +22,7 @@ export const lcd16x2I2cPart: PartDefinition<{ line1: string; line2: string }> = 
   description: '16×2 character LCD with pre-soldered PCF8574 I2C backpack reducing 16 pins down to 4.',
   pinoutNote: 'Datasheet Ref: HD44780 + PCF8574 I2C backpack (GND, VCC, SDA, SCL — address 0x27 or 0x3F). Simplified character preview.',
   tags: ['lcd', '16x2', 'i2c', 'pcf8574', 'hd44780', 'display'],
+  model3d: { kind: 'lcd-16x2-i2c' },
   width: 184,
   height: 82,
   defaultProps: { line1: 'CircuitForge 5V', line2: 'I2C Addr: 0x27' },

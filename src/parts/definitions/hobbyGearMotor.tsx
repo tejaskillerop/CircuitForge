@@ -8,6 +8,7 @@ export const hobbyGearMotorPart: PartDefinition = {
   description: '1:48 geared DC robot wheel motor (3V–6V, ~150mA load, high stall torque).',
   pinoutNote: '2-pin brushed DC TT gearbox motor (Pos, Neg). Never drive straight from an MCU GPIO!',
   tags: ['motor', 'tt motor', 'gear motor', 'robot', 'wheel', 'output'],
+  model3d: { kind: 'hobby-gear-motor' },
   width: 112,
   height: 66,
   defaultProps: {},

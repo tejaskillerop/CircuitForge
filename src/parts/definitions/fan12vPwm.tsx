@@ -22,6 +22,7 @@ export const fan12vPwmPart: PartDefinition = {
   description: 'Standard Intel/Noctua 4-wire 12V cooling fan with tachometer pulse & 25kHz PWM speed input.',
   pinoutNote: 'Datasheet Ref: Intel 4-Wire Spec (Pin 1 GND, Pin 2 +12V, Pin 3 TACH, Pin 4 PWM).',
   tags: ['fan', '12v', 'pwm', 'cooling', 'tach', 'noctua', 'pc-fan'],
+  model3d: { kind: 'fan-12v-pwm' },
   width: 114,
   height: 92,
   defaultProps: {},

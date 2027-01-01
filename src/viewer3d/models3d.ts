@@ -14,8 +14,13 @@ export interface Part3DAnimationTargets {
   ledBaseColorHex?: number;
   smokeGroup?: import('three').Group;
   motorRotor?: import('three').Object3D;
+  fanRotor?: import('three').Object3D;
   servoArm?: import('three').Object3D;
   buzzerRing?: import('three').Mesh;
+  resistorBodyMat?: import('three').MeshStandardMaterial;
+  resistorBaseColorHex?: number;
+  sevenSegMats?: Record<string, import('three').MeshStandardMaterial>;
+  sevenSegBaseHex?: number;
   oledCtx?: CanvasRenderingContext2D;
   oledTex?: import('three').CanvasTexture;
   lastOledKey?: string;
@@ -111,8 +116,10 @@ const SPECIALIZED_3D_KINDS = new Set([
   'dc-motor',
   'hobby-gear-motor',
   'vibration-motor',
+  'fan-12v-pwm',
   'buzzer',
   'passive-buzzer',
+  'seven-segment',
   'oled-ssd1306',
   'oled-ssd1306-128x32',
   'lcd-16x2',
@@ -129,6 +136,8 @@ export function resolvePart3DModelKind(def: PartDefinition): string {
   const raw = def.model3d?.kind ?? def.id;
   if (raw === 'npn-transistor' || TO92_IDS.has(raw)) return 'to92';
   if (TO220_IDS.has(raw)) return 'to220';
+  if (raw === 'oled-sh1106') return 'oled-ssd1306';
+  if (raw === 'lcd-20x4-i2c' || raw === 'lcd-20x4-parallel') return 'lcd-16x2-i2c';
   if (raw === 'timer-555' || raw === 'l293d' || DIP_IC_IDS.has(raw) || raw.startsWith('ic-')) {
     return 'dip-ic';
   }
@@ -508,10 +517,12 @@ export function buildPartMesh3D(
   };
 
   const selRing = makeOutline(0xff7a3d, 0.03);
+  selRing.traverse((o) => { o.userData.pickKind = 'fx'; });
   group.add(selRing);
   anim.selectionRing = selRing;
 
   const errRing = makeOutline(0xf43f5e, 0.04);
+  errRing.traverse((o) => { o.userData.pickKind = 'fx'; });
   group.add(errRing);
   anim.errorRing = errRing;
 
@@ -606,11 +617,14 @@ export function buildPartMesh3D(
 
     const bodyLen = Math.max(1.9, width3D * 0.56);
     const bodyY = 0.44;
+    const baseHex = bandCount === 5 ? 0x60a5fa : 0xdcb98a;
     const bodyMat = new THREE.MeshStandardMaterial({
-      color: bandCount === 5 ? 0x60a5fa : 0xdcb98a,
+      color: baseHex,
       roughness: 0.5,
       metalness: 0.06,
     });
+    anim.resistorBodyMat = bodyMat;
+    anim.resistorBaseColorHex = baseHex;
 
     const core = new THREE.Mesh(
       new THREE.CylinderGeometry(0.24, 0.24, bodyLen, lite ? 8 : 16),
@@ -734,6 +748,7 @@ export function buildPartMesh3D(
     const halo = new THREE.Mesh(new THREE.SphereGeometry(0.98, 12, 10), haloMat);
     halo.position.y = 0.90;
     halo.visible = false;
+    halo.userData.pickKind = 'fx';
     group.add(halo);
     anim.ledHalo = halo;
     anim.ledHaloMat = haloMat;
@@ -1197,6 +1212,8 @@ export function buildPartMesh3D(
 
     const shortPart = def.bomSpec(part.props).partNumber?.split(' ')[0] ?? part.partId.toUpperCase();
     const tex = makeLabelTexture(THREE, [shortPart, def.name.split(' ')[0]], {
+      width: icW >= icD ? 256 : 192,
+      height: icW >= icD ? 128 : 256,
       bg: '#161b22',
       fg: '#e2e8f0',
       accent: '#fb923c',
@@ -1568,8 +1585,116 @@ export function buildPartMesh3D(
     pulseRing.rotation.x = -Math.PI / 2;
     pulseRing.position.y = 1.03;
     pulseRing.visible = false;
+    pulseRing.userData.pickKind = 'fx';
     group.add(pulseRing);
     anim.buzzerRing = pulseRing;
+  }
+  // 16b. 12V 4-Pin PWM Brushless Cooling Fan with 7-blade spinning turbine rotor
+  else if (kind === 'fan-12v-pwm') {
+    const fw = width3D * 0.90;
+    const fd = depth3D * 0.88;
+    const shroud = new THREE.Mesh(
+      new THREE.BoxGeometry(fw, 0.52, fd),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.58, metalness: 0.14 })
+    );
+    shroud.position.y = 0.28;
+    group.add(shroud);
+
+    const cavityR = Math.min(fw, fd) * 0.41;
+    const cavity = new THREE.Mesh(
+      new THREE.CylinderGeometry(cavityR, cavityR, 0.54, lite ? 14 : 24),
+      new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.9 })
+    );
+    cavity.position.y = 0.29;
+    group.add(cavity);
+
+    for (const [mx, mz] of [
+      [-fw * 0.40, -fd * 0.38],
+      [fw * 0.40, -fd * 0.38],
+      [-fw * 0.40, fd * 0.38],
+      [fw * 0.40, fd * 0.38],
+    ]) {
+      addMountingHole(mx, 0.548, mz, 0.22, 0x94a3b8);
+    }
+
+    const fanRotor = new THREE.Group();
+    fanRotor.position.y = 0.48;
+    const hub = new THREE.Mesh(
+      new THREE.CylinderGeometry(cavityR * 0.30, cavityR * 0.30, 0.22, 16),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.25 })
+    );
+    fanRotor.add(hub);
+    const hubCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(cavityR * 0.16, cavityR * 0.16, 0.25, 12),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.38 })
+    );
+    fanRotor.add(hubCap);
+
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.18 });
+    const bladeCount = 7;
+    for (let i = 0; i < bladeCount; i++) {
+      const holder = new THREE.Group();
+      holder.rotation.y = (i / bladeCount) * Math.PI * 2;
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(cavityR * 0.64, 0.05, 0.36),
+        bladeMat
+      );
+      blade.position.set(cavityR * 0.58, 0.02, 0);
+      blade.rotation.x = 0.42;
+      holder.add(blade);
+      fanRotor.add(holder);
+    }
+    group.add(fanRotor);
+    anim.fanRotor = fanRotor;
+  }
+  // 16c. 7-Segment LED Display (5161AS Common-Cathode 10-pin DIP with live segments a..g + dp)
+  else if (kind === 'seven-segment') {
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(width3D * 0.72, 0.58, depth3D * 0.88),
+      new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.52 })
+    );
+    body.position.y = 0.32;
+    group.add(body);
+
+    const colorStr = String(part.props.color ?? 'red');
+    const segHex = colorStr === 'green' ? 0x22c55e : colorStr === 'amber' ? 0xf59e0b : 0xef4444;
+    anim.sevenSegBaseHex = segHex;
+    const mats: Record<string, import('three').MeshStandardMaterial> = {};
+
+    const makeBar = (id: string, x: number, z: number, w: number, d: number) => {
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x2a1e24,
+        emissive: new THREE.Color(segHex),
+        emissiveIntensity: 0.03,
+        roughness: 0.35,
+      });
+      mats[id] = mat;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), mat);
+      mesh.position.set(x, 0.625, z);
+      group.add(mesh);
+    };
+
+    // Classic 7-segment figure-8 geometry centered on top face
+    const ox = -0.18;
+    makeBar('a', ox, -1.65, 1.35, 0.28);
+    makeBar('b', ox + 0.72, -0.88, 0.28, 1.25);
+    makeBar('c', ox + 0.72, 0.72, 0.28, 1.25);
+    makeBar('d', ox, 1.50, 1.35, 0.28);
+    makeBar('e', ox - 0.72, 0.72, 0.28, 1.25);
+    makeBar('f', ox - 0.72, -0.88, 0.28, 1.25);
+    makeBar('g', ox, -0.08, 1.35, 0.28);
+
+    const dpMat = new THREE.MeshStandardMaterial({
+      color: 0x2a1e24,
+      emissive: new THREE.Color(segHex),
+      emissiveIntensity: 0.03,
+      roughness: 0.35,
+    });
+    mats.dp = dpMat;
+    const dpMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 12), dpMat);
+    dpMesh.position.set(ox + 1.38, 0.625, 1.52);
+    group.add(dpMesh);
+    anim.sevenSegMats = mats;
   }
   // 17. OLED SSD1306 (0.96" I2C with mounting holes, flex ribbon & live text canvas)
   else if (kind === 'oled-ssd1306' || kind === 'oled-ssd1306-128x32') {
@@ -1758,6 +1883,31 @@ export function buildPartMesh3D(
     topLabel.rotation.x = -Math.PI / 2;
     topLabel.position.y = h + 0.05;
     group.add(topLabel);
+  }
+
+  // Attach a universal burnout/overheat smoke emitter to every non-breadboard component
+  if (!anim.smokeGroup) {
+    const smokeGroup = new THREE.Group();
+    smokeGroup.position.y = def.category === 'brain' ? 0.95 : 1.05;
+    smokeGroup.visible = false;
+    smokeGroup.userData.pickKind = 'fx';
+    for (let i = 0; i < 3; i++) {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.26 + i * 0.08, 8, 6),
+        new THREE.MeshBasicMaterial({
+          color: i === 0 ? 0x64748b : 0x475569,
+          transparent: true,
+          opacity: 0.50 - i * 0.11,
+        })
+      );
+      puff.position.set((i - 1) * 0.18, i * 0.36, 0);
+      puff.userData.pickKind = 'fx';
+      smokeGroup.add(puff);
+    }
+    group.add(smokeGroup);
+    anim.smokeGroup = smokeGroup;
+  } else {
+    anim.smokeGroup.traverse((o) => { o.userData.pickKind = 'fx'; });
   }
 
   tagPickBody(group, part.instanceId);

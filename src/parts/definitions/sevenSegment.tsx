@@ -23,6 +23,7 @@ export const sevenSegmentPart: PartDefinition<SevenSegmentProps> = {
   pinoutNote:
     'Standard 0.56" 10-pin Common-Cathode (5161AS) DIP footprint: Bottom 1–5 left-to-right (E, D, COM, C, DP); Top 10–6 left-to-right (G, F, COM, A, B). Both COM pins (3 & 8) are internally bridged. Every illuminated segment needs a current-limiting resistor (~220Ω–330Ω).',
   tags: ['7-segment', 'seven segment', 'display', 'led', 'digit', '5161as'],
+  model3d: { kind: 'seven-segment' },
   width: 110,
   height: 110,
   defaultProps: {
